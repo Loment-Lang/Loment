@@ -1,0 +1,195 @@
+# 383 · 运行收据：事件流是第二实现的判据
+
+> 状态: **S1 已落**（2026-11-30）：解释器侧事件流 + 收据哈希链 + 零 import 验证器 +
+> 第三方重放；`hw_cap` 第二实现尚未落（S2）
+> 上游: `docs/360`（时间桥梁：`sw_cap` 第一实现 / `hw_cap` 第二实现）·
+> `docs/371`（封印、独立验证器、派生衰减）· `docs/373` §3.5（观察代数 O）·
+> `docs/375` §6（双模拟声明）· `docs/377`（引用 = 路径）· `docs/264`（跨档同答）
+> 判据: `tools/lvm_receipt_test.py`（10 条）
+> 一句话: **第二实现的意义是"同一条指令在两边落同一个事件"，不是"rc 和 stdout 碰巧一样"。
+> 把事件流折成哈希链，就成了可交给第三方的收据。**
+> 编号: `docs/382` 已被公证线（站点表 schema 范围）占用，本笔取 383。
+
+---
+
+## 0. 先核账：`hw_cap` 今天有几行？
+
+**运行期零行。**
+
+| 面 | 今天有什么 | 证据 |
+|---|---|---|
+| 封印档位 | `lvm_seal.SUBSTRATES["hw_cap"]` 一个字典项（4 行：guarantees / assumptions） | `tools/lvm_seal.py:46` |
+| 降级判据 | 本机没有 CHERI ⇒ guarantees 空、规律全 floored；伪造硬件保证则红 | `lvm_seal_test::test_hw_cap_degrades_or_refuses` 绿 |
+| 时间桥梁 | 同一产物的 `sw_cap` / `hw_cap` 封印 `artifact.sha256` 相同 | `lvm_seal_test::test_time_bridge_keeps_artifact_hash` 绿 |
+| 运行期 | **没有**。解释器只有 `none` / `sw_cap` / `sw_tag` 三档，`hw_cap` 不在命令行选项里 | `tools/lvm.py:3434`（`只有 none / sw_cap / sw_tag`） |
+| 宿主声明 | `DEFAULT_HOST = ("sw_cap", "sw_tag")` ⇒ 在本机 `hw_cap` **永远降级** | `tools/lvm_seal.py` |
+| 原文按住 | "非概率的对象代要求指针本身携带代（胖指针 / 槽表），那是 `docs/360` §3.3 的 `hw_cap` 与 `docs/320` S1 的事，不在本档" | `tools/lvm.py:506` |
+
+所以"跨代成立"今天只有一岸：`hw_cap` 是一个**声明档 + 降级路径**，不是第二实现。
+按 `docs/370` §7.2 的口径，一个实现自己跟自己的封印一致，不构成证据。
+
+---
+
+## 1. 为什么判据不是 `rc + stdout`
+
+`docs/264` 的四档同答是**产物级**粗对拍：给它一份程序，看最后答得对不对。它对
+"两个基质给了同一个答案"是够的，对"两个基质**走的是同一条路**"不够：
+
+* 一个把检查放宽的实现，只要答案碰巧一样，照样绿 —— 而这正是 `hw_cap` 最容易
+  滑过去的地方（硬件保证在模拟器里不存在，最省事的写法就是"降级成 sw_cap 的子集"）；
+* 反过来，一个实现可能在答案上相同、在**哪一条指令上做了什么检查**上完全不同。
+
+事件流补的就是这一格：**站点 + 操作 + 结局**。两边逐事件同，才叫"同一条指令在两边
+落下同一个事件"。判据因此能因**降级**而红：降级会改事件（少一条 guard 的结果、
+在别的站点上 fault、或者根本不停）。
+
+---
+
+## 2. 事件契约
+
+一条指令事件：
+
+```json
+{"seq": 1, "site": "_start:entry#1", "op": "getelementptr"}
+{"seq": 2, "site": "_start:entry#2", "op": "load", "ty": "i8"}
+```
+
+终局事件（唯一，且必须最后一条）：
+
+```json
+{"seq": 3, "site": "_start:entry#2", "fault": "F01"}
+{"seq": 3, "exit": 7}
+{"seq": 3, "site": "...", "trap": true}
+```
+
+**事件里没有的东西**（这是硬约束，不是风格）：地址、对象号、令牌值、体号、
+三维坐标、物理格号、字节偏移、墙钟。它们全是 `docs/373` §3.5 的 O 之外，
+也全是 `docs/377` 刚从引用里拿掉的那一层。收据能跨基质比较，正是因为它只记
+**语义**（站点/操作/宽度/结局），不记**表示**。
+
+`ty` 只在 `load`/`store` 上出现：宽度是这两条指令语义的一半；但取的是**类型词**
+（`i8` / `i32`），不是指针值。
+
+---
+
+## 3. 收据 = 链 + 封印
+
+```
+LRC\x01 + canonical JSON
+{ schema, substrate, argv, program {sha256, bytes, lines},
+  step_cap, count, events [...], head, sum }
+```
+
+* **链**：`h0 = sha256("loment/receipt/1")`，`h_i = sha256(h_{i-1} ‖ "\n" ‖ canonical(e_i))`；
+* **外哈希**：`sum = sha256(canonical(除 sum 外全部字段))`；
+* **规范序列化**：`json.dumps(sort_keys=True, separators=(",",":"), ensure_ascii=False)`
+  —— 与 `lvm_seal.canonical` / `trust_kernel._canon` 同一形状（`docs/370` 的 lawspace
+  也是这一份）。收据的**两个独立生产者**（S2 的 `sw_cap` 与 `hw_cap`）各写各的编码器，
+  两边字节相同本身是一条判据，不是共享代码。
+
+三层各抓一类篡改：
+
+| 改了什么 | 谁抓 | 判据 |
+|---|---|---|
+| 改事件、不改 `sum` | `sum` 重算 | C |
+| 改事件、把 `sum` 也重算 | **链**（每节的输入含前节头） | C |
+| 删事件、把 `count` 和 `sum` 都补齐 | 链 + 序号 | E |
+| 改 fault 码（F01→F02） | 链 | D |
+| 改成一个不存在的码（F99） | 语义白名单 | D |
+| 换一份产物来核 | `program.sha256` 绑定 | F |
+| 拿收据去重放，事件对不上 | 逐事件比较 | G |
+
+---
+
+## 4. S1 已落（本笔）
+
+| 落点 | 内容 |
+|---|---|
+| `tools/lvm.py` | `Vm.journal` 事件钩子：**关掉时不在快路径上**（`if self.journal is not None`，与剖面/计数同一条纪律）；`run_ir` / `run_source` 新增 `journal=`；终局在 `except _Exit/_Trap/_Fault` 里补；`t2`/`t3` 带 journal 点名拒 |
+| `tools/lvm_receipt.py` | `Journal` / `canonical` / `sha256_hex` / `chain` / `build` / `dumps` / `loads` / `verify` / `emit` / `replay`；CLI `emit` / `verify` / `replay` / `show` |
+| `tools/lvm_receipt_test.py` | 10 条：A 往返、B 确定性、C 改事件、D 改 fault 码、E 删事件、F 产物绑定、G 空目录新进程重放、H 零 import、I 关掉不改行为、J 无终局）
+
+`verify` **不 import 解释器**（`emit` / `replay` 的 import 在函数体内），与
+`lvm_seal.verify` 同一条纪律；判据 H 在子进程里挡住 `lvm` / `lomelf` / `lomentc`
+之后仍然给判决。
+
+### 4.1 这条判据不是空转（两次变异）
+
+| 变异 | 期望 | 实测（2026-11-30） |
+|---|---|---|
+| `chain()` 改成恒等返回（`return GENESIS`） | C / D / E 红 | **7/10**：C、D 的篡改收据变成 `ok: True`，E 靠序号变化红 |
+| 拿掉 `self.journal.event(...)` | A 红（事件流来自真解释器） | **6/10**：A 事件只剩 1 条终局；C / E / J 连带红 |
+
+两次都还原后回到 **10/10**。第一条证明"链"不是装饰，第二条证明事件流不是验证器
+自己编出来的 —— 也顺便暴露了 §7 第 6 条那个边界（漏记对两侧同时发生）。
+
+---
+
+## 5. `hw_cap` 第二实现的两条不能破的线
+
+### 5.1 不许与 `sw_cap` 共享实现代码
+
+"第二实现"成立的前提是**两条独立的推理路径给出同一个事件流**。共享了就退化成
+"同一个 bug 被数了两遍"（`docs/360` §3.3 的整段意思）。
+
+落法：新模块 `tools/lvm_hw.py`，
+
+* **不 import** `lvm` 的运行期（连 `SwCap` / `Mem` / `Executor` 都不 import）；
+* 输入面只有 IR 文本与命令行 —— 那是**约定**，不是实现；
+* `tools/lvm_receipt.py` 只被两边**调用**（`Journal`），不被任何一边 import 回来；
+* 判据里加一条：`lvm_hw` 的模块依赖表不含 `lvm` / `lvm_t2` / `lvm_t3` / `lvm_seal`。
+
+共享的只有**格式**（canonical JSON + sha256），而格式的共用靠"两边各自编码、字节相同"
+来证，不靠 import。
+
+### 5.2 guest 可见状态里不许出现地址代数
+
+沿用 `docs/373` / `docs/377`：`hw_cap` 的指针是**胖指针/槽表**
+（`(slot, gen, tag)` 一类的不可加值），不是 `base + offset`。
+
+* `ptrtoint` / `inttoptr` → F04；句柄算术 → F04；跨体相减/排序 → F05；
+* 事件里同样不记槽号与坐标（§2 的硬约束）；
+* 深度 4 刚把"体内字节偏移"从引用里拿掉，第二实现不许把它放回来 ——
+  要寻址就沿**路径**，不要沿加法。
+
+---
+
+## 6. 分阶段
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| **S1** ✅ | 事件流 + 哈希链 + 零 import 验证器 + 第三方重放 | `lvm_receipt_test` 10/10 |
+| **S2** | `tools/lvm_hw.py`：独立的胖指针/槽表基质，产出同一份事件流 | 合法语料上 `hw_cap` 与 `sw_cap` **逐事件同**；故障同码同站点 |
+| **S3** | 判据 `L`：`hw_cap` 降级必红（少一条检查 / 换站点 / 不停）+ 跑崩 → 收据 → 他机重放的 demo | 三条必红都有对应用例；demo 用 `loment run --receipt` / `loment receipt verify` |
+| **S4** | CLI 收口 + 文档对账（`docs/371` 价格表、条数、`docs/375` 的 `lvm_addrless_test`、`docs/377` 状态行） | `loment_docs_test` 绿；`lvm` 套件全绿 |
+
+---
+
+## 7. 我不主张
+
+1. **不主张收据能抓"重封过的篡改"**。链与外哈希都是**无密钥**的：攻击者把事件、
+   链、外哈希全部重算，得到一份自洽的新收据。抓它要靠**封印/公证人**把 `sum`
+   锚到产物之外（`docs/370` 的 lawspace 绑的是产物字节；收据锚定是 S3 的活）。
+   今天的主张只有一句：**没有重封的篡改一律红**。
+2. **不主张 `hw_cap` 已经存在。** 今天 0 行运行期；本文的 §5 是 S2 的规格。
+3. **不主张 t2 / t3 有收据。** 带 journal 的 `run_ir` 对这两档点名拒；
+   它们的事件语义还没定义。
+4. **不主张跨实现 dismemory 快照。** 与 `docs/375` §2.5 同一条边界。
+5. **不主张事件是"完整的程序语义"**。它记的是**已执行指令的站点与操作**；
+   值不在里面（值要进就是另一条通道，且会把地址代数带回来）。
+6. **不主张事件流完整**（这一条是自证时学到的）。`verify` 的零 import 证明它不依赖
+   解释器；但**重放**只证明"两次记录一致"：如果记录侧本身漏记（例如把
+   `journal.event` 拿掉），收据与重放会**同时**少记，逐事件比较照样通过。
+   完整性的独立对照面是 S2 的**第二实现**（两套独立记录器），不是重放本身 ——
+   这也是 `hw_cap` 必须独立实现的一条理由。
+
+---
+
+## 8. 下游影响
+
+* **无 `lom/*.lom` 变更**：这一笔只动 `tools/`；L0 契约一个字节没动。
+* **CLI**：S1 只给 `tools/lvm_receipt.py`；`loment run --receipt` /
+  `loment receipt verify` 在 S3 接（`tools/loment_build.py` 的 `run` 面），
+  届时是一条独立的提交。
+* **自举镜像**：`loment/tools/lvm.lomt` 没有 journal；S3 之前收据只属于参考实现。
+  这一条写在这里，免得被当成"两边都有"。

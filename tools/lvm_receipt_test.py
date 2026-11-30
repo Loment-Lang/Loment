@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""lvm_receipt_test.py — 运行收据（`docs/383`）。
+
+判据（每条先红）：
+
+* **A** 真跑一遍的收据能验证通过；头/外哈希都重算得出。
+* **B** 同一份 IR 两次，收据**逐字节同**（确定性）。
+* **C** 篡改任一事件（并把外哈希重算掉）—— **链**红；不重算外哈希时 **sum** 红。
+* **D** 改 fault 码 —— 红（`F01 -> F02` 走链；`F99` 连码白名单都过不去）。
+* **E** 删一条事件 —— 红（链 + 序号）。
+* **F** 收据绑定产物：换一份 IR 去核 —— 红。
+* **G** 第三方只拿 `out.rct` + 产物，在**另一个进程、空目录**里重放 —— 逐事件一致。
+* **H** 验证器零 import：子进程挡住 `lvm` / `lomelf` / `lomentc`，`verify` 照样判。
+* **I** 关掉 journal 时 rc / stdout 逐字节不变（记账不许改变被记账的东西）。
+* **J** 没有终局的收据 —— 红。
+
+用法: python tools/lvm_receipt_test.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import loment_suite  # noqa: E402
+import lvm  # noqa: E402
+import lvm_receipt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+RECEIPT = TOOLS / "lvm_receipt.py"
+
+FAULT_IR = """; loment-memory: dismemory
+@x = global [4 x i8] zeroinitializer
+
+define void @_start() {
+entry:
+  %q = getelementptr [4 x i8], ptr @x, i64 0, i64 4
+  %v = load i8, ptr %q
+  ret void
+}
+"""
+
+OK_IR = """define i32 @command_main(ptr %argv, i32 %argc) {
+entry:
+  ret i32 7
+}
+"""
+
+
+def _emit(ir: str = FAULT_IR, substrate: str = "dismemory"):
+    """跑一遍并收据；故障的诊断甩到 stderr 上，测试里吞掉。"""
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        return lvm_receipt.emit(ir, substrate, ["prog"])
+
+
+def _resum(rec: dict) -> dict:
+    """攻击者会做的事：改完事件后把外哈希重算一遍。"""
+    body = {k: v for k, v in rec.items() if k != "sum"}
+    rec["sum"] = lvm_receipt.sha256_hex(lvm_receipt.canonical(body))
+    return rec
+
+
+def _codes(reasons: list[str]) -> str:
+    return " | ".join(reasons)
+
+
+# ---------------------------------------------------------------- 判据
+
+def test_a_emit_and_verify_roundtrip() -> None:
+    """判 A：事件流有内容、终局是 F01、验证器重算得出头与外哈希。"""
+    rec, rc, out = _emit()
+    assert rc == 101, f"故障程序的退出码应为 101，得到 {rc}"
+    assert rec["count"] >= 2, f"事件太少: {rec['count']}"
+    assert rec["events"][-1].get("fault") == "F01", rec["events"][-1]
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert got["ok"], _codes(got["reasons"])
+    for name in ("chain", "sum", "terminal", "artifact"):
+        assert name in got["checked"], (name, got["checked"])
+    # 落盘再读回来，字节不变
+    again = lvm_receipt.loads(lvm_receipt.dumps(rec))
+    assert lvm_receipt.verify(again, FAULT_IR)["ok"]
+    print(f"      {rec['count']} 条事件，终局 {rec['events'][-1]}，"
+          f"头 {rec['head'][:12]}…")
+
+
+def test_b_receipt_is_deterministic() -> None:
+    """判 B：同一份 IR 两次，事件流与收据字节逐字节同。"""
+    r1, _, o1 = _emit()
+    r2, _, o2 = _emit()
+    assert o1 == o2
+    assert lvm_receipt.dumps(r1) == lvm_receipt.dumps(r2), "同一输入两次收据不同"
+    print(f"      两次收据逐字节同（{len(lvm_receipt.dumps(r1))} 字节）")
+
+
+def _first_op(rec: dict) -> int:
+    """第一条**指令**事件的下标（终局事件没有 `op`）。"""
+    return next(i for i, e in enumerate(rec["events"]) if "op" in e)
+
+
+def test_c_any_tampered_event_is_red() -> None:
+    """判 C：改一条事件的 op —— 重算外哈希也逃不过链；不重算则 sum 红。"""
+    rec, _, _ = _emit()
+    i = _first_op(rec)
+    rec["events"][i]["op"] = "store" if rec["events"][i]["op"] != "store" else "load"
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"] and any("sum" in r for r in got["reasons"]), got
+    _resum(rec)
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"] and any("chain" in r for r in got["reasons"]), got
+    print("      不重算外哈希 -> sum 红；重算外哈希 -> 链红")
+
+
+def test_d_tampered_fault_code_is_red() -> None:
+    """判 D：把 F01 改成 F02（合法码）走链红；改成 F99 连语义白名单都红。"""
+    rec, _, _ = _emit()
+    last = rec["events"][-1]
+    assert last.get("fault") == "F01"
+    last["fault"] = "F02"
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"], got
+    _resum(rec)
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"] and any("chain" in r for r in got["reasons"]), got
+
+    rec2, _, _ = _emit()
+    rec2["events"][-1]["fault"] = "F99"
+    got = lvm_receipt.verify(rec2, FAULT_IR)
+    assert not got["ok"] and any("F99" in r or "fault code" in r
+                                 for r in got["reasons"]), got
+    print("      F01->F02：链红；F99：语义白名单红")
+
+
+def test_e_dropped_event_is_red() -> None:
+    """判 E：删一条中间事件并把 count / 外哈希补齐 —— 链仍红。"""
+    rec, _, _ = _emit()
+    i = _first_op(rec)
+    dropped = rec["events"].pop(i)
+    rec["count"] = len(rec["events"])
+    _resum(rec)
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"] and any("chain" in r for r in got["reasons"]), got
+    print(f"      删掉第 {i + 1} 条（{dropped['op']}）后仍红（链 + 序号）")
+
+
+def test_f_receipt_is_bound_to_the_artifact() -> None:
+    """判 F：拿另一份 IR 去核 —— 产物绑定红。"""
+    rec, _, _ = _emit()
+    got = lvm_receipt.verify(rec, OK_IR)
+    assert not got["ok"] and any("artifact" in r for r in got["reasons"]), got
+    print("      换一份产物 -> artifact 红")
+
+
+def test_g_third_party_replay_is_event_identical() -> None:
+    """判 G：另一个进程、空目录，只有 out.rct + 产物 —— 逐事件一致。"""
+    rec, _, _ = _emit()
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "out.rct").write_bytes(lvm_receipt.dumps(rec))
+        (d / "prog.ll").write_text(FAULT_IR, encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(RECEIPT), "replay", "out.rct", "--ir", "prog.ll"],
+            cwd=str(d), capture_output=True, text=True)
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "replay ok" in r.stdout and "identical" in r.stdout, r.stdout
+        # 空目录里只有这两份东西
+        assert sorted(p.name for p in d.iterdir()) == ["out.rct", "prog.ll"]
+    print("      空目录 + 新进程：逐事件一致")
+
+
+def test_h_verifier_is_zero_import() -> None:
+    """判 H：子进程挡住解释器与编译器，verify 照样给判决。"""
+    rec, _, _ = _emit()
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        rct = d / "out.rct"
+        rct.write_bytes(lvm_receipt.dumps(rec))
+        script = f'''
+import sys
+class Block:
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] in {{"lvm", "lomelf", "lomentc", "lvm_t2", "lvm_t3", "lomlib"}}:
+            raise ImportError("blocked: " + name)
+        return None
+sys.meta_path.insert(0, Block())
+sys.path.insert(0, {str(TOOLS)!r})
+import lvm_receipt
+rec = lvm_receipt.loads(open({str(rct)!r}, "rb").read())
+got = lvm_receipt.verify(rec)
+print("OK" if got["ok"] else "RED")
+'''
+        r = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                           text=True)
+        assert r.returncode == 0 and "OK" in r.stdout, (r.returncode, r.stdout,
+                                                        r.stderr)
+    print("      挡住 lvm/lomelf/lomentc：verify 仍 PASS")
+
+
+def test_i_journal_off_changes_nothing() -> None:
+    """判 I：开/关 journal，rc 与 stdout 逐字节同（关掉时没有代价）。"""
+    for ir, sub in ((FAULT_IR, "dismemory"), (OK_IR, "none")):
+        run_sub = lvm_receipt._run_substrate(sub)
+        a_out = io.BytesIO()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            a = lvm.run_ir(ir, a_out, None, ["prog"], "t0", substrate=run_sub)
+        b_out = io.BytesIO()
+        j = lvm_receipt.Journal()
+        with contextlib.redirect_stderr(err):
+            b = lvm.run_ir(ir, b_out, None, ["prog"], "t0", substrate=run_sub,
+                           journal=j)
+        assert a == b and a_out.getvalue() == b_out.getvalue(), (a, b)
+    print("      rc / stdout 开与关逐字节同")
+
+
+def test_j_a_receipt_without_a_terminal_is_red() -> None:
+    """判 J：把终局事件拿掉 —— 红（收据必须说清怎么结束的）。"""
+    rec, _, _ = _emit()
+    rec["events"] = [e for e in rec["events"] if "fault" not in e]
+    rec["count"] = len(rec["events"])
+    _resum(rec)
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert not got["ok"] and any("terminal" in r for r in got["reasons"]), got
+    print("      没有终局 -> terminal 红")
+
+
+TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+
+
+def main() -> int:
+    return loment_suite.run(TESTS, "lvm_receipt_test")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

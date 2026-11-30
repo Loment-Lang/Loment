@@ -135,7 +135,7 @@ def test(fn):
 #: 沉默 **183**（以本机 `loment_caps.scan()` 实测为准）。
 #: 2026-11-22 合并后：`loment/tools/lomlnotary.lomt` 的 `M_CAP` 在盘点里
 #: （沉默那一条的来路写进 `loment_caps.EXPLAINED`），与 main 新加的容量各占一条。
-CAPACITY_SITES = 294
+CAPACITY_SITES = 297
 SILENT_SITES = 185
 
 #: 第二类：字面量上界（`#770`）。`[T; N]` 与 `literal:<N>` 各自钉住总数与沉默的那一份。

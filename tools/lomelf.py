@@ -193,6 +193,10 @@ def parse_operand(s: str) -> tuple[str, str]:
 #: 行尾的**元数据附着**: `, !dbg !12`。M59 的 `--debug` 才发 (`docs/167` §7)。
 _META_TAIL_RE = re.compile(r",\s*![-A-Za-z0-9_.]*(?:\s+![-A-Za-z0-9_.]+)?\s*$")
 
+#: 附着里**指到 `!DILocation` 的那个号**。它决定这条指令属于源码哪一行 ——
+#: `strip_meta` 之后这个号就没了，所以要在**去掉之前**读出来（`docs/384` §2）。
+_DBG_TAIL_RE = re.compile(r",\s*!dbg\s+!(\d+)\s*$")
+
 
 def strip_meta(s: str) -> str:
     """去掉行尾的元数据附着 (`, !dbg !12`), 反复去直到不动。
@@ -202,7 +206,8 @@ def strip_meta(s: str) -> str:
     行尾的 `, !x` 是字符串的内容而不是附着 (本工具链不产生这种形状, 但便宜的护栏)。
 
     去掉之后 `--debug` 的 IR 与不带 `--debug` 的那一份在**指令这一层逐字节同** ——
-    原生产物因此两者**字节相同** (`docs/167` §7: 元数据被忽略, 不留行表)。
+    机器码因此逐字节同（元数据**不进 `.text`**）。行号在被去掉**之前**已经记下来了，
+    落在 `.debug_line`（`docs/384` §2：调试节是**另加**的，不改机器码）。
     """
     if s.count('"') % 2:
         return s
@@ -227,10 +232,10 @@ def unbalanced(s: str) -> bool:
 
 
 class Instr:
-    __slots__ = ("dest", "text")
+    __slots__ = ("dest", "text", "line")
 
-    def __init__(self, dest, text):
-        self.dest, self.text = dest, text
+    def __init__(self, dest, text, line=0):
+        self.dest, self.text, self.line = dest, text, line
 
 
 class Block:
@@ -260,12 +265,16 @@ def parse_ll(text: str) -> tuple[list[Global], list[Func], list[str]]:
     传参 (见 `Emitter._call`)。
 
     行首的 `#dbg_*` (`#dbg_declare` / `#dbg_value` / `#dbg_assign` / `#dbg_label`) 是
-    **M59 的调试记录**, 只有 `--debug` 才发。它们**不是指令**: 原生产物里不留行表, 元数据
-    被忽略 (`docs/167` §7 那一行) —— 所以这里跟 `;` 注释和 `!` 元数据定义一样**整行跳过**。
-    不跳的话它会落到 `lower()` 的兜底 `Unsupported` 上: 于是 `--debug` 的 IR **链不出来**,
-    而文档说的是"被忽略"。两边都得跳 (`parse_ll` 顶层与 `parse_func` 内各一处)。
+    **M59 的调试记录**, 只有 `--debug` 才发。它们**不是指令** —— 这里跟 `;` 注释和 `!`
+    元数据定义一样**整行跳过**。不跳的话它会落到 `lower()` 的兜底 `Unsupported` 上:
+    于是 `--debug` 的 IR **链不出来**。两边都得跳 (`parse_ll` 顶层与 `parse_func` 内各一处)。
+    跳过**不等于丢掉**：同一行里的 `, !dbg !N` 在 `_parse_func` 里先换成源行号，落进
+    `Instr.line` —— 那就是 `.debug_line` 的原料（`docs/384` §2）。
     """
     globals_, funcs, externs, lines, i = [], [], [], text.split("\n"), 0
+    #: `!DILocation` 的号 -> 源码行号。行表（`.debug_line`）就是靠它把**指令附着的号**
+    #: 换回源行；换不到就不记这一条 —— 宁可少一行，不编一个数出来。
+    dbglines = _dbg_lines(text)
     while i < len(lines):
         line = lines[i].strip()
         i += 1
@@ -282,9 +291,19 @@ def parse_ll(text: str) -> tuple[list[Global], list[Func], list[str]]:
             globals_.append(_parse_global(line))
             continue
         if line.startswith("define "):
-            fn, i = _parse_func(lines, i - 1)
+            fn, i = _parse_func(lines, i - 1, dbglines)
             funcs.append(fn)
     return globals_, funcs, externs
+
+
+def _dbg_lines(text: str) -> dict[int, int]:
+    """`!DILocation(line: N, …)` 的号 -> N。没进 `--debug` 时是空表，行为不变。"""
+    out: dict[int, int] = {}
+    for line in text.split("\n"):
+        m = re.match(r"^\s*!(\d+)\s*=\s*!DILocation\(line:\s*(\d+)", line)
+        if m:
+            out[int(m.group(1))] = int(m.group(2))
+    return out
 
 
 def _parse_global(line: str) -> Global:
@@ -363,7 +382,8 @@ def _parse_init(ty: str, init: str) -> bytes:
     raise ElfError(f"v0 不支持的全局初值: {ty} {init!r}")
 
 
-def _parse_func(lines: list[str], start: int) -> tuple[Func, int]:
+def _parse_func(lines: list[str], start: int,
+                dbglines: dict[int, int] | None = None) -> tuple[Func, int]:
     head = lines[start].strip()
     m = re.match(
         r"define\s+(?:(?:internal|private)\s+)?(.+?)\s+(@[-A-Za-z0-9_.$]+)\s*\((.*?)\)"
@@ -397,10 +417,12 @@ def _parse_func(lines: list[str], start: int) -> tuple[Func, int]:
             cur = Block("entry")
             fn.blocks.append(cur)
         m2 = re.match(r"^(%[-A-Za-z0-9_.]+)\s*=\s*(.*)$", line)
-        if m2:
-            cur.instrs.append(Instr(m2.group(1), strip_meta(m2.group(2).strip())))
-        else:
-            cur.instrs.append(Instr(None, strip_meta(line)))
+        dest, body = (m2.group(1), m2.group(2).strip()) if m2 else (None, line)
+        # 行号在 `strip_meta` **之前**读：那一步把 `, !dbg !N` 删掉，而 N 是唯一能换回
+        # 源行的东西（`docs/384` §2）。没有附着（非 `--debug`）就是 0，行为与以前一致。
+        mm = _DBG_TAIL_RE.search(body)
+        ln = dbglines.get(int(mm.group(1)), 0) if (mm and dbglines) else 0
+        cur.instrs.append(Instr(dest, strip_meta(body), ln))
     return fn, i
 
 
@@ -708,6 +730,9 @@ class Emitter:
         #: 采集**不改一个字节**（见 `loment_hotmeta_test` 的加性判据），只有
         #: `--hot-meta PATH` 才落盘。
         self.hot_funcs: list[dict] = []
+        #: `(指令地址, 源行)` —— 行表（`.debug_line`）的原料。只有 `--debug` 的 IR 才有
+        #: 附着，所以不带 `--debug` 时这张表恒空、产物一个字节不变（`docs/384` §2）。
+        self.dbg_rows: list[tuple[int, int]] = []
         self._hot_entry = 0
         self._hot_calls: list[tuple[str, int]] = []
         self._hot_seq: dict[str, int] = {}
@@ -1515,6 +1540,10 @@ class Emitter:
             for ii, ins in enumerate(blk.instrs):
                 site_ix = None
                 here0 = self.asm.here()
+                if ins.line:
+                    # 地址取**这一条指令的起点**：行表说的是"从这条指令起算第几行"，
+                    # 不是"这条指令展开完落在哪"（后者会把下一行的 `push` 算到上一行）。
+                    self.dbg_rows.append((here0, ins.line))
                 if bgi is not None:
                     kw = _site_kind_width(ins.text)
                     if kw is not None:
@@ -1747,7 +1776,117 @@ def _shstrtab(*names: str) -> tuple[bytes, dict[str, int]]:
     return bytes(out), at
 
 
-def build_elf(text: bytes, data: bytes, bss_size: int, entry: int) -> bytes:
+# ------------------------------------------------------------------ 调试信息（DWARF v4）
+#
+# `--debug` 的 IR 已经把行号挂在**每一条指令**上（`, !dbg !N` -> `!DILocation(line: …)`）。
+# 编译器（`lomentc`）发了它，clang 路径能吃（`loment dbg` 就是那么读的），但**发货链路**
+# 走的是本文件（包内的 `loment-lomelf`），而这里原先把 `.debug*` 列进"丢也无害"的名单
+# （`_META_SEC`，只针对**外源对象**）—— 于是安装包编出来的程序零调试节。
+#
+# 这一节只做**行表**（`.debug_line` + 最小 `.debug_info`）：够 `objdump -d -l` 与 DAP 的
+# 行断点用；局部变量的位置表达式（`DW_AT_location`）不在这里（`docs/384` §2 的边界）。
+
+
+def _uleb(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0x00))
+        if not n:
+            return bytes(out)
+
+
+def _sleb(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        done = (n == 0 and not (b & 0x40)) or (n == -1 and (b & 0x40))
+        out.append(b if done else (b | 0x80))
+        if done:
+            return bytes(out)
+
+
+def _debug_line(rows: list[tuple[int, int]], filename: str, directory: str) -> bytes:
+    """DWARF v4 行号表。只发四条标准 opcode：set_address / advance_pc / advance_line / copy。"""
+    prog = bytearray()
+    prog += b"\x00" + _uleb(9) + b"\x02" + struct.pack("<Q", rows[0][0])  # DW_LNE_set_address
+    cur_line, cur_addr = 1, rows[0][0]
+    for addr, line in rows:
+        if addr != cur_addr:
+            prog += b"\x02" + _uleb(addr - cur_addr)                      # DW_LNS_advance_pc
+            cur_addr = addr
+        prog += b"\x03" + _sleb(line - cur_line)                          # DW_LNS_advance_line
+        prog += b"\x01"                                                   # DW_LNS_copy
+        cur_line = line
+    prog += b"\x00" + _uleb(1) + b"\x01"                                  # DW_LNE_end_sequence
+
+    hdr = bytearray()
+    hdr += struct.pack("<H", 4)                 # version
+    hdr += struct.pack("<I", 0)                 # header_length（下面回填）
+    hdr += bytes([1, 1, 1])                     # min_inst_len / max_ops_per_inst / default_is_stmt
+    hdr += bytes([0xFB, 14, 13])                # line_base=-5 / line_range=14 / opcode_base=13
+    hdr += bytes([0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1])   # standard_opcode_lengths
+    hdr += directory.encode("utf-8") + b"\x00" + b"\x00"
+    hdr += (filename.encode("utf-8") + b"\x00"
+            + _uleb(0) + _uleb(0) + _uleb(0) + b"\x00")
+    hdr[2:6] = struct.pack("<I", len(hdr) - 6)
+    body = bytes(hdr) + bytes(prog)
+    return struct.pack("<I", len(body)) + body
+
+
+def _debug_abbrev() -> bytes:
+    return (b"\x01" + _uleb(0x11) + b"\x00"     # 1 = DW_TAG_compile_unit, no children
+            + _uleb(0x25) + _uleb(0x0E)         # DW_AT_producer, DW_FORM_strp
+            + _uleb(0x13) + _uleb(0x0B)         # DW_AT_language, DW_FORM_data1
+            + _uleb(0x03) + _uleb(0x0E)         # DW_AT_name, strp
+            + _uleb(0x1B) + _uleb(0x0E)         # DW_AT_comp_dir, strp
+            + _uleb(0x11) + _uleb(0x01)         # DW_AT_low_pc, DW_FORM_addr
+            + _uleb(0x12) + _uleb(0x07)         # DW_AT_high_pc, DW_FORM_data8（偏移）
+            + _uleb(0x10) + _uleb(0x17)         # DW_AT_stmt_list, DW_FORM_sec_offset
+            + b"\x00\x00"                        # 属性表结束
+            + b"\x00")                           # 缩写表结束
+
+
+def _debug_info(rows: list[tuple[int, int]], filename: str, directory: str) -> tuple[bytes, bytes]:
+    prod = b"loment-lomelf\x00"
+    name = filename.encode("utf-8") + b"\x00"
+    comp = directory.encode("utf-8") + b"\x00"
+    strs = prod + name + comp
+    low, high = rows[0][0], rows[-1][0] + 1
+    body = bytearray()
+    body += struct.pack("<H", 4)                # version
+    body += struct.pack("<I", 0)                # 缩写表偏移
+    body += bytes([8])                          # address_size
+    body += _uleb(1)                            # 本条 DIE 的缩写码
+    body += struct.pack("<I", 0)                # producer
+    body += bytes([0x0C])                       # DW_LANG_C99
+    body += struct.pack("<I", len(prod))        # name
+    body += struct.pack("<I", len(prod) + len(name))   # comp_dir
+    body += struct.pack("<Q", low)
+    body += struct.pack("<Q", high - low)
+    body += struct.pack("<I", 0)                # stmt_list
+    return struct.pack("<I", len(body)) + bytes(body), strs
+
+
+def _debug_sections(text: str, rows: list[tuple[int, int]]
+                    ) -> list[tuple[str, bytes]] | None:
+    """`(地址, 行)` -> 四个节。没有行（非 `--debug`）返回 `None` —— 产物一个字节不变。"""
+    if not rows:
+        return None
+    m = re.search(r'!DIFile\(filename:\s*"([^"]*)"(?:,\s*directory:\s*"([^"]*)")?', text)
+    filename, directory = (m.group(1), m.group(2) or ".") if m else ("unknown.lomt", ".")
+    rows = sorted({a: ln for a, ln in rows}.items())
+    info, strs = _debug_info(rows, filename, directory)
+    return [(".debug_line", _debug_line(rows, filename, directory)),
+            (".debug_abbrev", _debug_abbrev()),
+            (".debug_info", info),
+            (".debug_str", strs)]
+
+
+def build_elf(text: bytes, data: bytes, bss_size: int, entry: int,
+              debug: list[tuple[str, bytes]] | None = None) -> bytes:
     """静态产物的 ELF：两个 `PT_LOAD` + 一张**节头表**（`#606`）。
 
     节头表放在**不加载的文件尾部**：执行不需要它，但 `objdump -d` / `readelf -r` /
@@ -1758,10 +1897,19 @@ def build_elf(text: bytes, data: bytes, bss_size: int, entry: int) -> bytes:
     data_off = align_up(text_off + len(text), 0x1000)
     file_end = data_off + len(data)
 
-    shstr, sname = _shstrtab(".text", ".data", ".bss", ".shstrtab")
-    shstr_off = file_end
+    # 调试节**不加载**（flags=0、addr=0），摆在数据段之后、节头表之前 —— 执行不碰它们，
+    # 但 `objdump -h/-l` 与调试器按节头找得到（判据 `test_debug_ir_carries_a_line_table_through_lomelf`）。
+    dbg = list(debug or [])
+    names = [".text", ".data", ".bss", *[nm for nm, _b in dbg], ".shstrtab"]
+    shstr, sname = _shstrtab(*names)
+    at = file_end
+    dbg_meta: list[tuple[str, int, int]] = []
+    for nm, blob in dbg:
+        dbg_meta.append((nm, at, len(blob)))
+        at += len(blob)
+    shstr_off = at
     shoff = align_up(shstr_off + len(shstr), 8)
-    shnum, shstrndx = 5, 4
+    shnum, shstrndx = 4 + len(dbg) + 1, 4 + len(dbg)
 
     ehdr = bytearray()
     ehdr += b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 8
@@ -1780,6 +1928,8 @@ def build_elf(text: bytes, data: bytes, bss_size: int, entry: int) -> bytes:
     out += b"\x00" * (data_off - len(out))
     out += data
     assert len(out) == file_end, (len(out), file_end)
+    for _nm, blob in dbg:
+        out += blob
     out += shstr
     out += b"\x00" * (shoff - len(out))
     out += _shdr(0, SHT_NULL, 0, 0, 0, 0, align=0)
@@ -1789,6 +1939,8 @@ def build_elf(text: bytes, data: bytes, bss_size: int, entry: int) -> bytes:
                  len(data), align=16)
     out += _shdr(sname[".bss"], SHT_NOBITS, 0x3, DATA_VADDR + len(data),
                  data_off + len(data), bss_size, align=8)
+    for nm, off, size in dbg_meta:
+        out += _shdr(sname[nm], SHT_PROGBITS, 0, 0, off, size, align=1)
     out += _shdr(sname[".shstrtab"], SHT_STRTAB, 0, 0, shstr_off, len(shstr))
     return bytes(out)
 
@@ -10642,6 +10794,9 @@ def compile_ll(text: str, objects: list | None = None,
     # the app's `declare __jl_x` then meets the library's `define __jl_x`. Keeping the
     # name in `externs` would send the call through the C ABI register path, which is
     # wrong on PE. Same rule as `merge_ir_texts` (declare satisfied by define).
+    #: **IR 原文**。`text` 这个名字后面会被复用成机器码（`em.asm.finalize()` 是 bytes），
+    #: 而文件名/编译目录要从 IR 的 `!DIFile` 里读 —— 先留一份，别去 bytes 上跑正则。
+    ir_text = text
     _defined = {f.name for f in funcs}
     externs = [x for x in externs if x not in _defined]
     # **`no_std` 的带牙检查**（`#941` / #539）：声明只用核那一层，就不能带宿主层。
@@ -11105,10 +11260,12 @@ def compile_ll(text: str, objects: list | None = None,
             f" 抬 `loment/tools/lomelf.lomt` 的 `OUT_CAP`、和 `tools/lomelf.py` 的"
             f" `TEXT_CAP` / `ELF_DATA_VADDR`（两个实现同一个数）")
     entry = em.asm.labels["__entry"]
+    # 调试节只在**静态** ELF 上落：`--link` 共享对象那条动态档暂不带（点名边界，不静默丢）。
+    dbg = _debug_sections(ir_text, em.dbg_rows) if dyn_info is None else None
     if dyn_info is not None:
         blob = build_elf_dynamic(text, bytes(data), bss, entry, tail=tail, **dyn_info)
     else:
-        blob = build_elf(text, bytes(data), bss, entry)
+        blob = build_elf(text, bytes(data), bss, entry, debug=dbg)
     return blob, {
         "text": len(text), "data": len(data), "bss": bss, "entry": entry,
         "funcs": [f.name for f in funcs], "objects": [o.name for o in objects],

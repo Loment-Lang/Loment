@@ -174,6 +174,20 @@ const IN_CAP: u32 = 8388608;
 //: 预留区在整个输入缓冲**之后**、代码缓冲**之前**（下面的 M_* 各块整体后移 4 KiB）。
 const NAME_RESERVE: u32 = 4096;
 const NAME_CAP: u32 = 8392704;      // = IN_CAP + NAME_RESERVE（`const` 只吃字面量）
+
+// ---- 调试信息（`docs/384` §2）：行表的暂存区
+//
+// 自举链接器**没有 malloc**，内存是固定偏移的。行表要在两趟之间存两样东西：
+// `!DILocation` 的 (号 -> 行) 映射，和**逐条行程序字节**。两者都放在**输入缓冲尾部**的
+// 空白里 —— 名字池从正文末尾往上涨（`C_EXTN`），要长到 7.7 MiB 才会撞上；撞上就点名退出
+// （`dbg_room`），不静默写坏。
+//
+// **为什么不新开一个 M_* 块**：计划里每个偏移都被 `docs/192`/`docs/200` 的抬法钉着，
+// 中间没有 600 KiB 的余量；动 ARENA 会连带挪掉整条链。
+const M_DBMAP: u32 = 7733248;       // = IN_CAP - 655360；8192 条 × 8 字节
+const DB_MAP_MAX: u32 = 8192;
+const M_DBPROG: u32 = 7798784;      // = M_DBMAP + 65536
+const DB_PROG_CAP: u32 = 589824;    // 到 IN_CAP 为止
 //: `--diag-out PATH` 的落点：**argv 暂存块的最后 1 KiB**（`pbuf` 一共 64 KiB，
 //: 它的 0..65536 是路径区，再往后才是代码缓冲）。给启动器传进来的那条诊断文件路径用,
 //: 免得与输入 / 输出 / `--link` 三个落点抢 —— 那三块都是按 argv 长度算出来的。
@@ -214,6 +228,16 @@ const C_NFREL: u32 = 104;          // 外部目标文件里的重定位条数 (d
 const C_NOBJ: u32 = 108;           // 已摆好的外部对象个数
 const C_NNEED: u32 = 112;          // 归档定点的**需要集**条数 (docs/173 阶段 2, #405)
 const C_NMEM: u32 = 116;           // 归档**挑中**的成员条数
+// 调试信息（`docs/384` §2）—— 格区 256 字节，120 起是空的
+const C_DBN: u32 = 120;            // `!DILocation` 映射条数
+const C_DBPL: u32 = 124;           // 行程序已写字节数（0 = 没有调试信息）
+const C_DBFA: u32 = 128;           // 第一条行的地址（`.debug_line` 的 set_address）
+const C_DBPA: u32 = 132;           // 上一条行的地址
+const C_DBLL: u32 = 136;           // 上一条的行号
+const C_DBFNO: u32 = 140;          // `!DIFile` 文件名在输入缓冲里的偏移
+const C_DBFNL: u32 = 144;
+const C_DBDNO: u32 = 148;          // 目录偏移
+const C_DBDNL: u32 = 152;
 
 // 表起址 (相对 M_TAB); 格区 256 字节
 //
@@ -757,6 +781,249 @@ fn logical_end(t: ptr, i: u32, n: u32) -> u32 {
 /// 而参考侧不去是 `ValueError`、自举侧不去是编出错的机器码 —— 两边错法不同, 逐字节判据
 /// 也兜不住。去掉之后 `--debug` 与不带 `--debug` 的 IR 在**指令这一层**逐字节同,
 /// 于是**原生产物两者字节相同**（`docs/167` §7 那句话的落地）。
+// ---------------------------------------------------------------- 调试信息（`docs/384` §2）
+//
+// 参考实现 `tools/lomelf.py` 的 `_debug_sections` 把 `(指令地址, 源行)` 变成 DWARF v4 的
+// 四个节。这里做同一件事，但**存量方式不同**：那边有一张 rows 表，这边没有多余内存，
+// 所以行程序**边生成边追加**到输入缓冲尾部（`M_DBPROG`），只在 build_elf 时补
+// set_address / end_sequence 再拷进产物。字节必须逐字节相同 —— 判据是镜像对拍。
+
+/// 读十进制数字串；返回 `值 × 2^32 + 结束位置`，没有数字返回 0（`PHI` 是 2^32，
+/// 与 `hi32`/`lo32` 同一把尺子）。
+fn dbg_digits(t: ptr, i: u32, e: u32) -> u64 {
+    let v: u32 = 0;
+    let j: u32 = i;
+    let any: u32 = 0;
+    let go: u32 = 1;
+    while j < e && go == 1 {
+        let ch: u32 = load8(t, j);
+        if ch >= 48 && ch <= 57 {
+            v = v * 10 + (ch - 48);
+            j = j + 1;
+            any = 1;
+        } else {
+            go = 0;
+        }
+    }
+    if any == 0 {
+        return 0;
+    }
+    return (v as u64) * PHI + (j as u64);
+}
+
+/// 在 [i, e) 里找子串；返回起点，找不到返回 `NO`。
+fn dbg_find(t: ptr, i: u32, e: u32, lit: str) -> u32 {
+    let n: u32 = str_len(lit);
+    let k: u32 = i;
+    while k + n <= e {
+        if lit_at(t, k, e, lit) == 1 {
+            return k;
+        }
+        k = k + 1;
+    }
+    return NO;
+}
+
+/// `at` 指向开引号：返回 `内容偏移 × 2^32 + 字节数`；没合上引号返回 0。
+fn dbg_strval(t: ptr, at: u32, e: u32) -> u64 {
+    if at >= e {
+        return 0;
+    }
+    if load8(t, at) != 34 {
+        return 0;
+    }
+    let j: u32 = at + 1;
+    while j < e {
+        if load8(t, j) == 34 {
+            return ((at + 1) as u64) * PHI + ((j - at - 1) as u64);
+        }
+        j = j + 1;
+    }
+    return 0;
+}
+
+/// ULEB128 写进 `t` 的 `at` 处，返回写到的位置。
+fn dbg_uleb(t: ptr, at: u32, v: u32) -> u32 {
+    let x: u32 = v;
+    let cur: u32 = at;
+    let go: u32 = 1;
+    while go == 1 {
+        let b: u32 = x % 128;
+        x = x / 128;
+        if x == 0 {
+            store8(t, cur, b as u8);
+            cur = cur + 1;
+            go = 0;
+        } else {
+            store8(t, cur, (b + 128) as u8);
+            cur = cur + 1;
+        }
+    }
+    return cur;
+}
+
+/// SLEB128。**不能写 `>>`**：自举子集没有位运算（`hi32` 用除法代替，见 `hi32` 上方），
+/// 所以用「除 + 取模」归一到 0..127 再判终止；`r < 0` 那一步对截断除与向下取整**都成立**。
+fn dbg_sleb(t: ptr, at: u32, v: i32) -> u32 {
+    let x: i32 = v;
+    let cur: u32 = at;
+    let go: u32 = 1;
+    while go == 1 {
+        let q: i32 = x / 128;
+        let r: i32 = x - q * 128;
+        if r < 0 {
+            q = q - 1;
+            r = r + 128;
+        }
+        let b: u32 = r as u32;
+        let last: u32 = 0;
+        if q == 0 && b < 64 {
+            last = 1;
+        }
+        if q == (0 - 1) && b >= 64 {
+            last = 1;
+        }
+        if last == 1 {
+            store8(t, cur, b as u8);
+            cur = cur + 1;
+            go = 0;
+        } else {
+            store8(t, cur, (b + 128) as u8);
+            cur = cur + 1;
+            x = q;
+        }
+    }
+    return cur;
+}
+
+fn dbg_put(tab: ptr, t: ptr, id: u32, ln: u32) {
+    let n: u32 = cell(tab, C_DBN);
+    if n >= DB_MAP_MAX {
+        let _f: u32 = fail("too many !DILocation entries for the line table");
+    }
+    store32(t, M_DBMAP + n * 8, id);
+    store32(t, M_DBMAP + n * 8 + 4, ln);
+    setcell(tab, C_DBN, n + 1);
+}
+
+/// 一次预扫：`!N = !DILocation(line: M` 进映射表，`!DIFile(filename:, directory:)` 进四个格。
+/// **必须在 emit 之前跑** —— 元数据行在 IR 尾部，流式编译到函数时还没经过它们。
+fn dbg_scan(tab: ptr, t: ptr, n: u32) {
+    // 映射区与行程序区都住在输入缓冲尾部（`M_DBMAP` 起）。正文长到那里就会压上 ——
+    // **点名拒**，不静默把 IR 改坏（那会变成"编译出一份谁也解释不了的程序"）。
+    if n > M_DBMAP {
+        let _f: u32 = fail("the IR is too large for the debug-info buffers kept in the input-buffer tail");
+    }
+    let i: u32 = 0;
+    while i < n {
+        let le: u32 = logical_end(t, i, n);
+        let ls: u32 = skip_sp(t, i, n);
+        if ls + 4 < le && load8(t, ls) == 33 {
+            let p: u64 = dbg_digits(t, ls + 1, le);
+            if p != 0 {
+                let e1: u32 = lo32(p);
+                let k: u32 = skip_sp(t, e1, le);
+                if k < le && load8(t, k) == 61 {
+                    let k2: u32 = skip_sp(t, k + 1, le);
+                    if lit_at(t, k2, le, "!DILocation(line:") == 1 {
+                        let q: u64 = dbg_digits(t, skip_sp(t, k2 + 17, le), le);
+                        if q != 0 {
+                            dbg_put(tab, t, hi32(p), hi32(q));
+                        }
+                    }
+                    if lit_at(t, k2, le, "!DIFile(") == 1 {
+                        let f: u32 = dbg_find(t, k2, le, "filename:");
+                        if f != NO {
+                            let fv: u64 = dbg_strval(t, skip_sp(t, f + 9, le), le);
+                            if fv != 0 {
+                                setcell(tab, C_DBFNO, hi32(fv));
+                                setcell(tab, C_DBFNL, lo32(fv));
+                            }
+                        }
+                        let d: u32 = dbg_find(t, k2, le, "directory:");
+                        if d != NO {
+                            let dv: u64 = dbg_strval(t, skip_sp(t, d + 10, le), le);
+                            if dv != 0 {
+                                setcell(tab, C_DBDNO, hi32(dv));
+                                setcell(tab, C_DBDNL, lo32(dv));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i = le + 1;
+    }
+}
+
+/// 行尾附着里的 `!dbg !N` -> N；不是纯数字附着返回 0（与参考实现的 `, !dbg !(\d+)$` 同判）。
+fn dbg_id(t: ptr, a: u32, e: u32) -> u32 {
+    let j: u32 = e;
+    let go: u32 = 1;
+    while j > a && go == 1 {
+        if load8(t, j - 1) == 33 {
+            go = 0;
+        } else {
+            j = j - 1;
+        }
+    }
+    if j <= a {
+        return 0;
+    }
+    let p: u64 = dbg_digits(t, j, e);
+    if p == 0 {
+        return 0;
+    }
+    if lo32(p) != e {
+        return 0;
+    }
+    return hi32(p);
+}
+
+/// 记一条 `(地址, 行)`：先把地址差写成 advance_pc，再写 advance_line，最后 copy。
+/// 第一条还负责把行表的 `set_address` 地址与初值（行号 1）钉住。
+fn dbg_row(tab: ptr, t: ptr, addr: u32, id: u32) {
+    let n: u32 = cell(tab, C_DBN);
+    let ln: u32 = 0;
+    let k: u32 = 0;
+    while k < n {
+        if load32(t, M_DBMAP + k * 8) == id {
+            ln = load32(t, M_DBMAP + k * 8 + 4);
+            k = n;
+        } else {
+            k = k + 1;
+        }
+    }
+    if ln == 0 {
+        return;
+    }
+    if cell(tab, C_EXTN) >= M_DBMAP {
+        let _f: u32 = fail("debug info would overlap the symbol-name pool");
+    }
+    if cell(tab, C_DBPL) == 0 {
+        setcell(tab, C_DBFA, addr);
+        setcell(tab, C_DBPA, addr);
+        setcell(tab, C_DBLL, 1);
+    }
+    if cell(tab, C_DBPL) + 16 >= DB_PROG_CAP {
+        let _f: u32 = fail("the line table outgrew the input-buffer tail (DB_PROG_CAP)");
+    }
+    let pa: u32 = cell(tab, C_DBPA);
+    if addr != pa {
+        let at: u32 = M_DBPROG + cell(tab, C_DBPL);
+        store8(t, at, 2 as u8);
+        let nxt: u32 = dbg_uleb(t, at + 1, addr - pa);
+        setcell(tab, C_DBPL, nxt - M_DBPROG);
+    }
+    let at2: u32 = M_DBPROG + cell(tab, C_DBPL);
+    store8(t, at2, 3 as u8);
+    let nxt2: u32 = dbg_sleb(t, at2 + 1, ln as i32 - cell(tab, C_DBLL) as i32);
+    store8(t, nxt2, 1 as u8);
+    setcell(tab, C_DBPL, nxt2 + 1 - M_DBPROG);
+    setcell(tab, C_DBPA, addr);
+    setcell(tab, C_DBLL, ln);
+}
+
 fn strip_meta(t: ptr, a: u32, e: u32) -> u32 {
     // 引号没合上就别动: 行尾的 `, !x` 是字符串的内容
     let q: u32 = 0;
@@ -5900,15 +6167,55 @@ fn build_elf_dynamic(tab: ptr, ob: ptr, txt: ptr, tlen: u32, gb: ptr, dlen: u32,
 
 /// 组装 ELF: 头 + 两个 PT_LOAD。返回文件总长。
 fn build_elf(tab: ptr, ob: ptr, txt: ptr, tlen: u32, gb: ptr, dlen: u32, bss: u32,
-             start_at: u64) -> u32 {
+             start_at: u64, t: ptr) -> u32 {
     let text_off: u32 = 4096;
     let data_off: u32 = align_to(text_off + tlen, 4096);
     let file_end: u32 = data_off + dlen;
-    // 节头表放在**不加载的尾部**（`#606`）：执行不需要，`objdump -d` / `readelf -r` /
-    // `strip` 全按它找 `.text`。`.shstrtab` 的内容与顺序必须与参考实现逐字节一致。
+    // ---- 调试信息（`docs/384` §2）
+    //
+    // 有行（`C_DBPL != 0`）才落四个节，顺序与 `tools/lomelf.py` 的 `_debug_sections` 一致：
+    // `.debug_line` / `.debug_abbrev` / `.debug_info` / `.debug_str`。没有行时**整条布局
+    // 一个字节都不变** —— 不带 `--debug` 的产物因此仍与参考逐字节相同。
+    let bi: u32 = 0;
+    if cell(tab, C_DBPL) != 0 {
+        bi = 1;
+    }
+    let fnl: u32 = cell(tab, C_DBFNL);
+    let dnl: u32 = cell(tab, C_DBDNL);
+    let plen: u32 = cell(tab, C_DBPL);
+    // .debug_line = 10 + (dnl+fnl+25) + (11 + plen + 3)；.debug_abbrev 恒 20；
+    // .debug_info 恒 45；.debug_str = 13 + fnl + 1 + dnl + 1。
+    let lline: u32 = 0;
+    let linfo: u32 = 0;
+    let lstr: u32 = 0;
+    if bi == 1 {
+        lline = 49 + dnl + fnl + plen;
+        linfo = 45;
+        lstr = 16 + fnl + dnl;
+    }
+    let line_off: u32 = file_end;
+    let abbr_off: u32 = file_end;
+    let info_off: u32 = file_end;
+    let str_off: u32 = file_end;
     let shstr_off: u32 = file_end;
+    if bi == 1 {
+        abbr_off = line_off + lline;
+        info_off = abbr_off + 20;
+        str_off = info_off + linfo;
+        shstr_off = str_off + lstr;
+    }
     let shstr_len: u32 = 28;
-    let shoff: u32 = align_to(shstr_off + shstr_len, 8);
+    let shnum: u32 = 5;
+    let shstrndx: u32 = 4;
+    let shoff: u32 = 0;
+    if bi == 1 {
+        shstr_len = 77;
+        shoff = align_to(shstr_off + shstr_len, 8);
+        shnum = 9;
+        shstrndx = 8;
+    } else {
+        shoff = align_to(shstr_off + shstr_len, 8);
+    }
     // e_ident
     store8(ob, 0, 127 as u8);
     store8(ob, 1, 69 as u8);
@@ -5946,10 +6253,10 @@ fn build_elf(tab: ptr, ob: ptr, txt: ptr, tlen: u32, gb: ptr, dlen: u32, bss: u3
     // e_phnum = 2
     store8(ob, 56, 2 as u8);
     store8(ob, 57, 0 as u8);
-    // e_shentsize = 64, e_shnum = 5, e_shstrndx = 4
+    // e_shentsize = 64, e_shnum, e_shstrndx
     w16(ob, 58, 64);
-    w16(ob, 60, 5);
-    w16(ob, 62, 4);
+    w16(ob, 60, shnum);
+    w16(ob, 62, shstrndx);
     // phdr 0: text (R+X)
     phdr(ob, 64, 5, text_off, TEXT_VADDR, tlen, tlen);
     // phdr 1: data (R+W)
@@ -5957,6 +6264,103 @@ fn build_elf(tab: ptr, ob: ptr, txt: ptr, tlen: u32, gb: ptr, dlen: u32, bss: u3
     // 拷文本与数据
     copy_n(ob, text_off, txt, 0, tlen);
     copy_n(ob, data_off, gb, 0, dlen);
+    // ---- 调试节（只在 bi == 1 时）
+    if bi == 1 {
+        // `.debug_line`：头 + set_address + 逐条行程序 + end_sequence
+        w32(ob, line_off, lline - 4);                    // unit_length
+        w16(ob, line_off + 4, 4);                        // version
+        w32(ob, line_off + 6, dnl + fnl + 25);           // header_length
+        store8(ob, line_off + 10, 1 as u8);              // min_inst_length
+        store8(ob, line_off + 11, 1 as u8);              // max_ops_per_inst
+        store8(ob, line_off + 12, 1 as u8);              // default_is_stmt
+        store8(ob, line_off + 13, 251 as u8);            // line_base = -5
+        store8(ob, line_off + 14, 14 as u8);             // line_range
+        store8(ob, line_off + 15, 13 as u8);             // opcode_base
+        store8(ob, line_off + 16, 0 as u8);
+        store8(ob, line_off + 17, 1 as u8);
+        store8(ob, line_off + 18, 1 as u8);
+        store8(ob, line_off + 19, 1 as u8);
+        store8(ob, line_off + 20, 1 as u8);
+        store8(ob, line_off + 21, 0 as u8);
+        store8(ob, line_off + 22, 0 as u8);
+        store8(ob, line_off + 23, 0 as u8);
+        store8(ob, line_off + 24, 1 as u8);
+        store8(ob, line_off + 25, 0 as u8);
+        store8(ob, line_off + 26, 0 as u8);
+        store8(ob, line_off + 27, 1 as u8);
+        let hp: u32 = line_off + 28;
+        copy_n(ob, hp, t, cell(tab, C_DBDNO), dnl);
+        hp = hp + dnl;
+        store8(ob, hp, 0 as u8);
+        hp = hp + 1;
+        store8(ob, hp, 0 as u8);                         // include_directories 结束
+        hp = hp + 1;
+        copy_n(ob, hp, t, cell(tab, C_DBFNO), fnl);
+        hp = hp + fnl;
+        store8(ob, hp, 0 as u8);                         // 文件名结束
+        hp = hp + 1;
+        store8(ob, hp, 0 as u8);                         // dir index 0
+        store8(ob, hp + 1, 0 as u8);                     // mtime
+        store8(ob, hp + 2, 0 as u8);                     // size
+        store8(ob, hp + 3, 0 as u8);                     // file_names 结束
+        hp = hp + 4;
+        store8(ob, hp, 0 as u8);                         // DW_LNE_set_address
+        store8(ob, hp + 1, 9 as u8);
+        store8(ob, hp + 2, 2 as u8);
+        w64(ob, hp + 3, cell(tab, C_DBFA) as u64);
+        hp = hp + 11;
+        copy_n(ob, hp, t, M_DBPROG, plen);
+        hp = hp + plen;
+        store8(ob, hp, 0 as u8);                         // DW_LNE_end_sequence
+        store8(ob, hp + 1, 1 as u8);
+        store8(ob, hp + 2, 1 as u8);
+        // `.debug_abbrev`：一条 CU 缩写，20 字节
+        let ab: u32 = abbr_off;
+        store8(ob, ab, 1 as u8);
+        store8(ob, ab + 1, 17 as u8);
+        store8(ob, ab + 2, 0 as u8);
+        store8(ob, ab + 3, 37 as u8);
+        store8(ob, ab + 4, 14 as u8);
+        store8(ob, ab + 5, 19 as u8);
+        store8(ob, ab + 6, 11 as u8);
+        store8(ob, ab + 7, 3 as u8);
+        store8(ob, ab + 8, 14 as u8);
+        store8(ob, ab + 9, 27 as u8);
+        store8(ob, ab + 10, 14 as u8);
+        store8(ob, ab + 11, 17 as u8);
+        store8(ob, ab + 12, 1 as u8);
+        store8(ob, ab + 13, 18 as u8);
+        store8(ob, ab + 14, 7 as u8);
+        store8(ob, ab + 15, 16 as u8);
+        store8(ob, ab + 16, 23 as u8);
+        store8(ob, ab + 17, 0 as u8);
+        store8(ob, ab + 18, 0 as u8);
+        store8(ob, ab + 19, 0 as u8);
+        // `.debug_info`：45 字节，一条 CU DIE
+        w32(ob, info_off, 41);
+        w16(ob, info_off + 4, 4);
+        w32(ob, info_off + 6, 0);
+        store8(ob, info_off + 10, 8 as u8);
+        store8(ob, info_off + 11, 1 as u8);
+        w32(ob, info_off + 12, 0);                       // producer
+        store8(ob, info_off + 16, 12 as u8);             // DW_LANG_C99
+        w32(ob, info_off + 17, 14);                      // name
+        w32(ob, info_off + 21, 15 + fnl);                // comp_dir
+        w64(ob, info_off + 25, cell(tab, C_DBFA) as u64);
+        w64(ob, info_off + 33, (cell(tab, C_DBPA) + 1 - cell(tab, C_DBFA)) as u64);
+        w32(ob, info_off + 41, 0);                       // stmt_list
+        // `.debug_str`："loment-lomelf\0" + 文件名 + 0 + 目录 + 0
+        let st: u32 = put_lit(ob, str_off, "loment-lomelf");
+        store8(ob, st, 0 as u8);
+        st = st + 1;
+        copy_n(ob, st, t, cell(tab, C_DBFNO), fnl);
+        st = st + fnl;
+        store8(ob, st, 0 as u8);
+        st = st + 1;
+        copy_n(ob, st, t, cell(tab, C_DBDNO), dnl);
+        st = st + dnl;
+        store8(ob, st, 0 as u8);
+    }
     // ---- `.shstrtab`：0 号空串, 然后按节表顺序的名字。
     store8(ob, shstr_off, 0 as u8);
     let sn: u32 = put_lit(ob, shstr_off + 1, ".text");
@@ -5965,15 +6369,33 @@ fn build_elf(tab: ptr, ob: ptr, txt: ptr, tlen: u32, gb: ptr, dlen: u32, bss: u3
     store8(ob, sn, 0 as u8);
     sn = put_lit(ob, sn + 1, ".bss");
     store8(ob, sn, 0 as u8);
+    if bi == 1 {
+        sn = put_lit(ob, sn + 1, ".debug_line");
+        store8(ob, sn, 0 as u8);
+        sn = put_lit(ob, sn + 1, ".debug_abbrev");
+        store8(ob, sn, 0 as u8);
+        sn = put_lit(ob, sn + 1, ".debug_info");
+        store8(ob, sn, 0 as u8);
+        sn = put_lit(ob, sn + 1, ".debug_str");
+        store8(ob, sn, 0 as u8);
+    }
     sn = put_lit(ob, sn + 1, ".shstrtab");
     store8(ob, sn, 0 as u8);
-    // ---- 节头表（5 条 × 64 字节）。0 号是保留的空节。
+    // ---- 节头表
     pad_zero(ob, shstr_off + shstr_len, shoff);
     pad_zero(ob, shoff, shoff + 64);
     shdr_out(ob, shoff + 64, 1, 1, 6, TEXT_VADDR, text_off, tlen, 0, 0, 16, 0);
     shdr_out(ob, shoff + 128, 7, 1, 3, DATA_VADDR, data_off, dlen, 0, 0, 16, 0);
     shdr_out(ob, shoff + 192, 13, 8, 3, DATA_VADDR + dlen, data_off + dlen,
              bss, 0, 0, 8, 0);
+    if bi == 1 {
+        shdr_out(ob, shoff + 256, 18, 1, 0, 0, line_off, lline, 0, 0, 1, 0);
+        shdr_out(ob, shoff + 320, 30, 1, 0, 0, abbr_off, 20, 0, 0, 1, 0);
+        shdr_out(ob, shoff + 384, 44, 1, 0, 0, info_off, 45, 0, 0, 1, 0);
+        shdr_out(ob, shoff + 448, 56, 1, 0, 0, str_off, lstr, 0, 0, 1, 0);
+        shdr_out(ob, shoff + 512, 67, 3, 0, 0, shstr_off, shstr_len, 0, 0, 1, 0);
+        return shoff + 576;
+    }
     shdr_out(ob, shoff + 256, 18, 3, 0, 0, shstr_off, shstr_len, 0, 0, 1, 0);
     return shoff + 320;
 }
@@ -7082,6 +7504,14 @@ fn emit_func(tab: ptr, out: ptr, c: u32, t: ptr, ls: u32, le: u32, bs: u32, be: 
         } else {
             let dst: u64 = line_dest(t, ls2, me2);
             let d0: u32 = d;
+            // `--debug` 的 IR 在指令尾挂 `, !dbg !N` —— 记一条 `(地址, 行)`。
+            // 判据照参考实现：**先看这条指令的起点**再 lower（`docs/384` §2）。
+            if cell(tab, C_DBN) != 0 {
+                let id2: u32 = dbg_id(t, ls2, le2);
+                if id2 != 0 {
+                    dbg_row(tab, t, txt_base(tab) + d0, id2);
+                }
+            }
             if load32(fs(tab), FS_ON) == 1 {
                 fa_site_hit(tab, t, ls2, d);
             }
@@ -8579,6 +9009,9 @@ fn run(mem: ptr) -> u32 {
 ");
         return die(1);
     }
+    // 调试信息（`docs/384` §2）：**必须在 emit 之前**扫一遍元数据 —— `!DILocation`
+    // 定义在 IR 尾部，而 `!dbg` 附着长在函数里的指令上。
+    dbg_scan(tab, inb, n as u32);
     let tlen0: u32 = emit_all(tab, txt, 0, inb, n as u32, tlsn, tls, mb);
     if fr == 1 {
         let rf3: u32 = fa_fill(tab, inb, gb);
@@ -8708,7 +9141,7 @@ fn run(mem: ptr) -> u32 {
         total = build_pe(ob, txt, tlen, gb, dlen, idata, dd);
     } else {
         total = build_elf(tab, ob, txt, tlen, gb, dlen, cell(tab, C_BSS),
-                          TEXT_VADDR as u64 + load32(hot_sc(mb), HS_ENTRY) as u64);
+                          TEXT_VADDR as u64 + load32(hot_sc(mb), HS_ENTRY) as u64, inb);
     }
     // **点名那个写不出去的文件**: 说"写不了输出"而不说是哪个, 读者手上唯一有用的
     // 那条信息(路径)就没了 —— 而这条最常撞上的起因正是"输出目录不存在", 一看路径就明白

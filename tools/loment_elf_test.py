@@ -522,20 +522,20 @@ fn _start() {
 
 @test
 def test_debug_flag_adds_metadata_and_nothing_else():
-    """`--debug` **只加元数据** —— L0 与 L2 在 debug 档下产物**逐字节不变**（`docs/210` §7）。
+    """`--debug` **只加元数据** —— 机器码一个字节不变，另落调试节（`docs/384` §2）。
 
     **Why**：`docs/210` §7 那句"L0 与 L2 都没有在 `debug` 档下核过"底下压着一个**真 bug**：
     `lomelf` 把 `#dbg_declare` 当成**不支持的指令**直接拒 —— 于是 `--debug` 的 IR
-    **链不出来**，而 `docs/167` §7 白纸黑字写的是"元数据**被忽略**、原生产物没有行表"。
-    文档与实现对不上，而链接器有**两套**（`tools/lomelf.py` 与 `loment/tools/lomelf.lomt`），
-    所以"核过"要**四处**都算上（另一半在下面 `test_debug_ir_links_the_same_through_the_mirror`）。
+    **链不出来**。修好之后本判据原来断言"**整份产物**逐字节相同"；从 `docs/384` 起那条
+    断言**不再正确**：`--debug` 的产物必须**带行表**（否则安装包编出来的程序无源可指）。
+    真正的护栏因此收窄成两条：机器码节一个字节都不许变（元数据漏进 `.text` 才是该红的错），
+    调试节只许出现在 debug 档。
 
-    **How to apply**：三个断言缺一条就是"顺手报个绿"：
+    **How to apply**：四个断言缺一条就是"顺手报个绿"：
       * `--debug` 的 IR 与不带的那一份**必须不同**（否则这条判据什么也没测到）；
       * `#dbg_declare` 那一行**必须在**（元数据真的发了，不是"两边都没发"）；
-      * 两份 IR 过 `lomelf` 之后**字节相同**，且**跑起来退出码一致** —— 静态那一半
-        覆盖不了"元数据漏进机器码"这种错法（行表本来就不进 `.text`，但记录**被当成指令**
-        时会，见这条判据没有它时的样子）。
+      * `.text` / `.data` 两档**逐字节相同** —— 这条覆盖"元数据被当成指令"的错法；
+      * `.debug_line` **只在** debug 档出现（两档都有 = 没开 `--debug` 也发了调试信息）。
     """
     with tempfile.TemporaryDirectory() as tds:
         td = Path(tds)
@@ -554,11 +554,17 @@ def test_debug_flag_adds_metadata_and_nothing_else():
             nat = {}
             for dbg in (False, True):
                 nat[dbg], _ = lomelf.compile_ll(ll[dbg])
-            assert nat[True] == nat[False], (
-                f"{tag}: `--debug` 改了原生产物（{len(nat[True])}B vs {len(nat[False])}B）—— "
-                "元数据没被忽略，漏进机器码了")
+            secs = {d: {s["name"]: s for s in _elf_sections(nat[d])} for d in (False, True)}
+            for nm in (".text", ".data"):
+                a, b = secs[False][nm], secs[True][nm]
+                assert (nat[False][a["off"]:a["off"] + a["size"]]
+                        == nat[True][b["off"]:b["off"] + b["size"]]), (
+                    f"{tag}: `--debug` 改了 {nm}（{a['size']}B vs {b['size']}B）—— "
+                    "元数据没被忽略，漏进机器码了")
+            assert ".debug_line" not in secs[False], f"{tag}: 不带 `--debug` 也落了行表"
+            assert ".debug_line" in secs[True], f"{tag}: `--debug` 没落行表（安装包编出来将无源可指）"
             print(f"      {tag}: `--debug` 的 IR 多 {len(ll[True]) - len(ll[False])}B 元数据，"
-                  f"产物 {len(nat[True])}B 逐字节同")
+                  f".text/.data 逐字节同，另加 {len(secs[True]) - len(secs[False])} 个节")
             if not (_clang() and _wsl()):
                 continue
             got = []
@@ -630,6 +636,66 @@ out:
   ret i32 0
 }
 '''
+
+
+def _objdump() -> str | None:
+    """`llvm-objdump` 的落点。判据读行表要它；没有就 SKIP，不假绿。"""
+    hit = shutil.which("llvm-objdump")
+    if hit:
+        return hit
+    fallback = Path(r"C:\Program Files\LLVM\bin\llvm-objdump.exe")
+    return str(fallback) if fallback.exists() else None
+
+
+@test
+def test_debug_ir_carries_a_line_table_through_lomelf():
+    """P0-3：`--debug` 的 IR 经 `lomelf` 出来，`.debug_line`/`.debug_info` 在，地址能映回 `.lomt:行`。
+
+    **Why**：这一格在此之前是**零调试节** —— ELF 侧只剩 `.text/.data/.bss`，PE 侧只剩
+    `.text/.idata/.data`（`tools/lomelf.py:8948` 把 `.debug` 列进"丢也无害"）。于是安装包
+    （包内 `loment-lomelf.exe`，默认走它、不需要 clang）编出来的程序**无源可指**：F5 只能
+    反汇编。判据不依赖 clang：行表由 IR 自己发、链接器自己落。
+
+    **How to apply**：三个断言缺一条就是假绿 ——
+      * IR 真的进了 debug 档（有 `!DILocation` 与逐指令 `, !dbg !`），否则判据在空转；
+      * 产物的节表里 `.debug_line` 与 `.debug_info` **都在**（`objdump -h` 看得见，不是只写了字节）；
+      * `objdump -d -l` 能把**至少两行**不同的源行映回 `dwarfprobe.lomt:行` —— 只落一行说明
+        行表退化成"函数首行"，那不算逐指令行表。
+    """
+    od = _objdump()
+    if od is None:
+        print("      SKIP: 无 llvm-objdump")
+        return
+    src = ("module dwarfprobe\nchoose runtime\n\n"
+           "fn bump(x: u32) -> u32 {\n"
+           "    let y: u32 = x + 1;\n"
+           "    return y;\n"
+           "}\n\n"
+           "fn _start() -> u32 {\n"
+           "    let a: u32 = 7;\n"
+           "    let b: u32 = bump(a);\n"
+           "    return b;\n"
+           "}\n")
+    with tempfile.TemporaryDirectory() as tds:
+        td = Path(tds)
+        f = td / "dwarfprobe.lomt"
+        f.write_text(src, encoding="utf-8", newline="\n")
+        mod = lomentc.load(f)
+        deps = lomentc.resolve_deps(mod, ROOT, td, entry=f)
+        assert not lomentc.check(mod, deps=deps), "语料自己检查不过"
+        ll = lomentc.emit_llvm(mod, ROOT, deps, debug=True)
+        assert "!DILocation" in ll and ", !dbg !" in ll, "IR 没进 debug 档 —— 判据空转"
+        elf, _ = lomelf.compile_ll(ll)
+        p = td / "dwarfprobe.elf"
+        p.write_bytes(elf)
+        secs = {s["name"]: s for s in _elf_sections(elf)}
+        assert ".debug_line" in secs, f"没有 .debug_line（今天只有 {sorted(secs)}）"
+        assert ".debug_info" in secs, f"没有 .debug_info（今天只有 {sorted(secs)}）"
+        dis = subprocess.run([od, "-d", "-l", str(p)],
+                             capture_output=True, text=True).stdout
+        hits = sorted({int(m) for m in re.findall(r"dwarfprobe\.lomt:(\d+)", dis)})
+        assert len(hits) >= 2, f"行表只映回 {hits} 行 —— 不是逐指令的行表"
+        print(f"      行表落回 {hits}，节 {sorted(n for n in secs if n.startswith('.debug'))}")
 
 
 @test

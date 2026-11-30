@@ -25,7 +25,10 @@ pub fn udp_socket() -> i64 {
 
 /// 发一个数据报给 `sa` (16 字节) 描述的地址。返回发出的字节数。
 pub fn udp_send_to(fd: i64, p: ptr, n: u64, sa: ptr) -> i64 {
-    return syscall6(UDPP_SYS_SENDTO, fd as u64, p as u64, n, 0, sa as u64);
+    // sendto 是**六个**实参: Linux 要 addrlen (sockaddr_in = 16)。以前用 syscall6
+    // 只传到 `sa`，第 6 个实参落进未初始化的 r8 —— Linux 直接 EINVAL (-22)，
+    // PE 垫片自己补长度所以本机测不出来。`udp_recv_from_len` 是同一个形状。
+    return syscall7(UDPP_SYS_SENDTO, fd as u64, p as u64, n, 0, sa as u64, 16);
 }
 
 /// 收一个数据报。`salen` 是调用方给的 `socklen_t` (8 字节, 用前 4): 调用前写 16,

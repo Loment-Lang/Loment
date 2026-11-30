@@ -122,7 +122,16 @@ def _py(args: list[str]) -> tuple[int, str, str]:
     return rc, buf.getvalue(), err.getvalue()
 
 
-def _run(elf: Path, td: Path, name: str, args: list[str], timeout: int = 600) -> tuple[int, str, str]:
+def _run(elf: Path, td: Path, name: str, args: list[str], timeout: int = 1200) -> tuple[int, str, str]:
+    """跑一次 Loment 版 `lomrel`。`timeout` 是**耐心**，不是判据 —— 它只决定"等多久算挂"。
+
+    2026-11-30：600 秒是**临界值**。无参数那一次要把整棵树重新哈希、再在
+    清单里逐条线性找（`loment/tools/lomrel.lomt` 的 `while j < 8192`），实测同一台机器上
+    这套 708 s（本机 WSL）/ 894 s（CI 常态），无参数单跑在慢 runner 上会跨过 600 ——
+    PR #2157 的片 10 就是这么红的（`TimeoutExpired … timed out after 600 seconds`，
+    而上一轮同一套 894 s 全绿）。所以这里只放耐心，**不比任何东西放宽**：两边的
+    stdout / stderr / 退出码仍然逐字节比。
+    """
     outp = td / f"{name}.out"
     errp = td / f"{name}.err"
     binn = f"{_T}lomrel_{name}.bin"

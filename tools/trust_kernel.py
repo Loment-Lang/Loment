@@ -616,8 +616,8 @@ def _check_lawspace(doc: dict, side: dict, potato_sha: str, potato_size: int,
 
 def _check_sites(table: dict) -> None:
     schema = table.get("schema")
-    if schema not in (1, 2):
-        raise Reject("L0Safe: site table schema is not 1/2")
+    if schema not in (1, 2, 3):
+        raise Reject("L0Safe: site table schema is not 1/2/3")
     sites = table.get("sites")
     if not isinstance(sites, list):
         raise Reject("L0Safe: site table has no sites list")
@@ -640,11 +640,11 @@ def _check_sites(table: dict) -> None:
             proven += 1
             if s.get("rule") not in SITE_RULES:
                 raise Reject("L0Safe: proven site has no rule")
-            if schema == 2 and ("edge" in s or "fault" in s):
+            if schema >= 2 and ("edge" in s or "fault" in s):
                 raise Reject("L0Safe: proven site has an edge/fault")
         elif s["grade"] == "checked":
             checked += 1
-            if schema == 2:
+            if schema >= 2:
                 edge = s.get("edge")
                 if edge not in SITE_EDGES:
                     raise Reject("L0Safe: checked site has no valid edge")
@@ -657,7 +657,7 @@ def _check_sites(table: dict) -> None:
                 raise Reject("L0Safe: checked site has no fault")
         else:
             unsafe += 1
-            if schema == 2 and ("edge" in s or "fault" in s):
+            if schema >= 2 and ("edge" in s or "fault" in s):
                 raise Reject("L0Safe: unsafe site has an edge/fault")
     counts = table.get("counts")
     want = {"sites": len(sites), "proven": proven,
@@ -671,7 +671,7 @@ def _check_sites(table: dict) -> None:
 
 def _check_fault_coverage(doc: dict, table: dict) -> None:
     """V3: checked 站点的坏块出口必须与产物自己的开关一致。"""
-    if table.get("schema") != 2:
+    if table.get("schema") not in (2, 3):
         return
     checked = [s for s in table.get("sites", [])
                if isinstance(s, dict) and s.get("grade") == "checked"]

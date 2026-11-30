@@ -21,7 +21,15 @@
 * `unsafe`：其余。
 
 ⚠ schema 2 起 `checked` 不再假定 `F01`：同一份 g1 形状在默认档是 `skip`、
-关掉拒绝器才是 `abort`。R4（生命周期 + `gc_ladder` 交叉）仍要另一份产物（`docs/370` §7）。
+关掉拒绝器才是 `abort`。
+
+schema 3 起 `proven` 多一条 **R4**（`docs/380`）：界那一半沿用 R1 的形状
+（常量 GEP 偏移 + 经槽位链可解的常量尺寸），活那一半从 IR **读**出来 ——
+`__loment_alloc` 的紧前一条是 `@__loment_maybe_collect`（自动档钩子），
+且这个块在用户函数里被 `__loment_free` 释放（alpha 档下用户 `free` 被 E464 拒，
+所以那就是编译器插的 L1 free）。站点在 free **之前**才标 R4，并带
+`gc {tier, free, alloc_at}`；表尾的 `gc_sites {l1}` 是数到的 L1 分配点个数，
+与 Potato 的 `gc_ladder.l1` 交叉（公证人判，见 `docs/380` §4）。
 
 用法: python tools/lms_sites.py IN.ll [--out PATH]
 """
@@ -38,12 +46,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lomelf  # noqa: E402
 
-SCHEMA = 2
+SCHEMA = 3
 INTERNAL = "__loment_"
 _BR_OK_BAD = re.compile(r"br i1 .*label %([-\w.$]+), label %([-\w.$]+)")
 _BR_COND = re.compile(r"br i1 (%[-\w.$]+), label %([-\w.$]+), label %([-\w.$]+)")
 _BR_ONE = re.compile(r"br label %([-\w.$]+)")
 _ICMP_ULT = re.compile(r"icmp ult i32 (%[-\w.$]+), (\d+)$")
+_ALLOC_CALL = re.compile(r"call ptr @__loment_alloc\(i32 (.+)\)")
+_FREE_CALL = re.compile(r"call void @__loment_free\(ptr (%[-\w.$]+)\)")
+#: 自动档的"分配前回收"钩子（`docs/210` §2.4）—— 有它才是 gc_auto/gc_auto_alpha 的产物。
+_MAYBE_COLLECT = "@__loment_maybe_collect"
 
 
 def canonical_bytes(obj: object) -> bytes:
@@ -131,12 +143,17 @@ def _gep_parts(text: str) -> tuple[str, str | None, list[object]] | None:
     return ty, base, vals
 
 
-def _gep_info(text: str, offsets: dict[str, tuple[str, int]]) -> tuple[str, int] | None:
+def _gep_info(text: str, offsets: dict[str, tuple[str, int]],
+               heap: dict[str, str] | None = None) -> tuple[str, int] | None:
     parts = _gep_parts(text)
     if parts is None:
         return None
     ty, base, vals = parts
-    if base is None or base not in offsets or not vals:
+    if base is None or not vals:
+        return None
+    if base not in offsets and heap is not None:
+        base = heap.get(base, base)
+    if base not in offsets:
         return None
     if any(not isinstance(v, int) for v in vals):
         return None
@@ -257,18 +274,98 @@ def _dyn_gep_rule(blk, idx: int, ty: str, base: str | None, vals: list[object],
     return "R3"
 
 
+def _heap_facts(fn, loads: dict[str, str]):
+    """堆侧的事实（`docs/380`）：一次 `__loment_alloc` 记一个分配点，
+    槽位链（`store ptr` / `load ptr`）把站点与 `__loment_free` 都绑回它。
+
+    返回 `(allocs, freed, const_slot, ptr_root)`：
+
+    * `allocs[dest] = {"size": 尺寸表达式, "at": (块, 序号), "hook": 紧前是 maybe_collect}`
+    * `freed[dest] = (块序, 块, 序号)` —— 该分配在用户函数内被 `__loment_free` 释放的位置
+    * `const_slot[slot] = 常量` —— 尺寸经槽位链解常数用
+    * `ptr_root[name] = 分配点` —— 站点/GEP 的基名（槽加载结果或槽名）到分配点
+    """
+    allocs: dict[str, dict] = {}
+    slot_of: dict[str, str | None] = {}
+    const_slot: dict[str, int] = {}
+    freed: dict[str, tuple[int, str, int]] = {}
+    for blk_ord, blk in enumerate(fn.blocks):
+        for idx, ins in enumerate(blk.instrs):
+            t = ins.text
+            if t.startswith("store ") and not ins.dest:
+                ty, j = lomelf.parse_type(t[len("store "):])
+                parts = lomelf.split_top(t[len("store ") + j:].lstrip(", ").strip())
+                if len(parts) != 2:
+                    continue
+                val, where = parts[0].strip(), parts[1].strip()
+                pname = _ptr_name(where)
+                if pname is None:
+                    continue
+                if ty == "ptr":
+                    slot_of[pname] = _ptr_name(val)
+                else:
+                    v = _const_int(val)
+                    if v is not None:
+                        const_slot[pname] = v
+                continue
+            m = _ALLOC_CALL.search(t)
+            if m and ins.dest:
+                hook = idx > 0 and _MAYBE_COLLECT in blk.instrs[idx - 1].text
+                allocs[ins.dest] = {"size": m.group(1),
+                                    "at": (blk.label, idx), "hook": hook}
+                continue
+            m = _FREE_CALL.search(t)
+            if m:
+                slot = loads.get(m.group(1))
+                if slot is not None:
+                    d = slot_of.get(slot)
+                    if d is not None and d in allocs:
+                        freed[d] = (blk_ord, blk.label, idx)
+    ptr_root: dict[str, str] = {}
+    for dest, name in loads.items():
+        d = slot_of.get(name)
+        if d is not None:
+            ptr_root[dest] = d
+            ptr_root[name] = d
+    return allocs, freed, const_slot, ptr_root
+
+
+def _size_of(expr: str | None, loads: dict[str, str],
+             const_slot: dict[str, int]) -> int | None:
+    """分配尺寸经**一级**槽位链解成常量；解不出就是 None（不猜）。"""
+    if expr is None:
+        return None
+    s = expr.strip()
+    if s.startswith("%"):
+        slot = loads.get(s)
+        if slot is None or slot not in const_slot:
+            return None
+        return const_slot[slot]
+    return _const_int(s)
+
+
 def census(ir_text: str) -> dict:
     _globals, funcs, _externs = lomelf.parse_ll(ir_text)
+    gc_alpha = _MAYBE_COLLECT in ir_text
     sites: list[dict] = []
+    l1_allocs = 0
     for fn in funcs:
         if fn.name.startswith(INTERNAL):
             continue
         checked_map = _checked_sites(fn)
         loads, cmp, brs, preds = _facts(fn)
+        allocs, freed, const_slot, ptr_root = _heap_facts(fn, loads)
         sizes: dict[str, int] = {}
         offsets: dict[str, tuple[str, int]] = {}
         gep_rule: dict[str, str] = {}
-        for blk in fn.blocks:
+        for d, info in allocs.items():
+            offsets[d] = (d, 0)
+            sz = _size_of(info["size"], loads, const_slot)
+            if sz is not None:
+                sizes[d] = sz
+        l1_allocs += sum(1 for d, info in allocs.items()
+                         if d in freed and info["hook"])
+        for blk_ord, blk in enumerate(fn.blocks):
             for idx, ins in enumerate(blk.instrs):
                 text = ins.text
                 if text.startswith("alloca ") and ins.dest:
@@ -277,7 +374,7 @@ def census(ir_text: str) -> dict:
                     offsets[ins.dest] = (ins.dest, 0)
                     continue
                 if text.startswith("getelementptr") and ins.dest:
-                    info = _gep_info(text, offsets)
+                    info = _gep_info(text, offsets, ptr_root)
                     if info is not None:
                         offsets[ins.dest] = info
                     else:
@@ -308,11 +405,36 @@ def census(ir_text: str) -> dict:
                         proven_rule = gep_rule[pname]
                 if proven_rule is None and ptr_text is not None and ty is not None:
                     pname = _ptr_name(ptr_text)
-                    if pname is not None and pname in offsets:
-                        root, off = offsets[pname]
-                        width = lomelf.size_of(ty)
-                        if root in sizes and off + width <= sizes[root]:
-                            proven_rule = "R1"
+                    if pname is not None:
+                        rname = pname if pname in offsets else ptr_root.get(pname)
+                        if rname is not None and rname in offsets:
+                            root, off = offsets[rname]
+                            width = lomelf.size_of(ty)
+                            if root in sizes and off + width <= sizes[root]:
+                                proven_rule = "R1"
+                # 堆根：界证只是半张证明 —— 活那半由 R4 补上（`docs/380`）。
+                # 分到堆上的站点，只有 L1（有钩子、被 free、没跨过 free）才算 proven。
+                gc_blk = None
+                if proven_rule is not None and ptr_text is not None:
+                    pname = _ptr_name(ptr_text)
+                    if pname is not None:
+                        rname = pname if pname in offsets else ptr_root.get(pname)
+                        if rname in offsets:
+                            root = offsets[rname][0]
+                            if root in allocs:
+                                proven_rule = None
+                                fr = freed.get(root)
+                                if (fr is not None and allocs[root]["hook"]
+                                        and (blk_ord < fr[0]
+                                             or (blk_ord == fr[0] and idx < fr[2]))):
+                                    proven_rule = "R4"
+                                    gc_blk = {
+                                        "tier": "L1",
+                                        "free": False,
+                                        "alloc_at": {"fn": fn.name,
+                                                     "blk": allocs[root]["at"][0],
+                                                     "idx": allocs[root]["at"][1]},
+                                    }
                 bad = checked_map.get((blk.label, idx))
                 edge = kind = None
                 if bad is not None:
@@ -325,6 +447,8 @@ def census(ir_text: str) -> dict:
                 }
                 if proven_rule:
                     site["rule"] = proven_rule
+                    if gc_blk is not None:
+                        site["gc"] = gc_blk
                 elif bad is not None:
                     site["edge"] = edge
                     if kind is not None:
@@ -342,6 +466,8 @@ def census(ir_text: str) -> dict:
             "unsafe": sum(1 for s in sites if s["grade"] == "unsafe"),
         },
     }
+    if gc_alpha:
+        body["gc_sites"] = {"l1": l1_allocs}
     body["seal"] = sha256_hex(canonical_bytes(body))
     return body
 

@@ -699,7 +699,89 @@ class LNotaryTest(unittest.TestCase):
         self.assertEqual(sites.verify_sites(table), [])
 
 
-#: `loment_tools_test::test_every_criterion_is_registered` 要看见它们；
+    # ---- R4 · 生命周期证明（docs/380） --------------------------------------
+
+    _R4_SRC = ("module r4\nchoose lvm\nchoose runtime\nchoose gc_auto_alpha\n\n"
+               "fn _start() -> u32 {\n"
+               "    let n: u32 = 4;\n"
+               "    let p: ptr = alloc(n);\n"
+               "    store8(p, 0, 7);\n"
+               "    let v: u32 = load8(p, 0);\n"
+               "    return v;\n"
+               "}\n")
+
+    # AL · 正例：alpha 的 L1 形状 ⇒ proven + rule R4 + gc 账；两侧都收
+    def test_r4_lifetime_proof_is_emitted_and_accepted(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._R4_SRC, "r4")
+        r4 = [s for s in table["sites"] if s.get("rule") == "R4"]
+        self.assertTrue(r4, table["sites"])
+        for s in r4:
+            self.assertEqual(s["grade"], "proven", s)
+            g = s["gc"]
+            self.assertEqual(g["tier"], "L1", s)
+            self.assertIs(g["free"], False, s)
+            self.assertEqual(g["alloc_at"]["fn"], "_start", s)
+        self.assertEqual(table.get("gc_sites"), {"l1": 1}, table)
+        self.assertEqual(sites.verify_sites(table), [])
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+
+    # AM · 反例·改层：同 alloc_at 的站点被标成两层 ⇒ LNT-SITES
+    def test_r4_tier_disagreement_is_rejected(self) -> None:
+        from lnotary import sites
+
+        table, _ = self._table_for(self._R4_SRC, "r4")
+        r4 = [s for s in table["sites"] if s.get("rule") == "R4"]
+        self.assertGreaterEqual(len(r4), 2, table["sites"])
+        r4[0]["gc"]["tier"] = "L2"
+        errs = sites.verify_sites(table)
+        self.assertTrue(any(e.code == "LNT-SITES" for e in errs), errs)
+
+    # AN · 反例·跨 free：free 在访问之前 ⇒ 普查器不标 R4
+    def test_r4_is_not_claimed_across_the_free(self) -> None:
+        from lnotary import sites
+
+        ir = self.tmp / "cross.ll"
+        ir.write_text(
+            "define i32 @_start() {\n"
+            "entry:\n"
+            "  %n = alloca i32\n"
+            "  %p = alloca ptr\n"
+            "  store i32 4, ptr %n\n"
+            "  %s = load i32, ptr %n\n"
+            "  call void @__loment_maybe_collect(i32 %s)\n"
+            "  %a = call ptr @__loment_alloc(i32 %s)\n"
+            "  store ptr %a, ptr %p\n"
+            "  %f = load ptr, ptr %p\n"
+            "  call void @__loment_free(ptr %f)\n"
+            "  %u = load ptr, ptr %p\n"
+            "  %g = getelementptr i8, ptr %u, i32 0\n"
+            "  %v = load i8, ptr %g\n"
+            "  ret i32 0\n"
+            "}\n", encoding="utf-8")
+        out = self.tmp / "cross.sites.json"
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "lms_sites.py"),
+             str(ir), "--out", str(out)],
+            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        table = json.loads(out.read_text(encoding="utf-8"))
+        site = next(s for s in table["sites"]
+                    if s["op"] == "load" and s["ty"] == "i8")
+        self.assertNotEqual(site.get("rule"), "R4", site)
+        self.assertEqual(sites.verify_sites(table), [])
+
+    # AO · 反例·两账对不上：改 gc_ladder.l1（和不变）⇒ LNT-GC
+    def test_r4_ladder_cross_mismatch_is_rejected(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._R4_SRC, "r4")
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+        doc["gc_ladder"]["l1"] = 0
+        doc["gc_ladder"]["l3"] = 1
+        errs = sites.verify_gc_cross(table, doc)
+        self.assertTrue(any(e.code == "LNT-GC" for e in errs), errs)#: `loment_tools_test::test_every_criterion_is_registered` 要看见它们；
 #: `unittest` 的 loader 不经过 `TESTS`，所以两条路各留一份名字。
 TESTS = [(n, getattr(LNotaryTest, n)) for n in dir(LNotaryTest)
          if n.startswith("test_")]

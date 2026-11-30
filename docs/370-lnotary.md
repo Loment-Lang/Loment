@@ -217,6 +217,8 @@ loment lnotary derive <lawspace.json> [--parent <universe.json>] --caps A,B
 三十八条在本机全绿（`python tools/lnotary_test.py`，38/38，约 25s）。
 登记处：`tools/ci.py` 的套件表与时间表、`.github/gate-floors.txt` 的 `lnotary_test 38`。
 
+（2026-11-29：R4 生命周期证明落地（`docs/380`），加 4 条 AL–AO；地板 `lnotary_test 42`。）
+
 ---
 
 ## 6. 下一档

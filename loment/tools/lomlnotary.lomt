@@ -789,7 +789,7 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
         return 0;
     }
     let sc: u32 = jget(js, ar, root, "schema");
-    if jnonneg(js, ar, sc) == 0 || ju32(js, ar, sc) != 2 {
+    if jnonneg(js, ar, sc) == 0 || ju32(js, ar, sc) != 3 {
         let _b: u32 = bad(mem);
     }
     let src: u32 = jget(js, ar, root, "source");

@@ -6,6 +6,11 @@
 V3 起多一条**对账**（`verify_fault_coverage`）：`checked` 站点的坏块出口
 （`fault` / `abort` / `skip`）必须与产物自己声明的开关一致 ——
 盘古开 ⇒ `fault`；否则拒绝器开 ⇒ `skip`；否则 `abort`。
+
+schema 3 起多一条 **R4**（`docs/380`）：`proven` 站点可以引用规则 `R4`，
+并带 `gc {tier, free, alloc_at}` —— 活那一半的账。`verify_gc_cross` 把
+站点表数到的 L1 分配点（`gc_sites.l1`）与产物的 `gc_ladder.l1` 交叉：
+两张账对不上就红。公证人不重算生命周期（零工具链 import，没有 IR）。
 """
 
 from __future__ import annotations
@@ -15,11 +20,13 @@ import json
 
 from .verify import Error
 
-SCHEMA = 2
+SCHEMA = 3
 OPS = frozenset({"load", "store", "atomicrmw"})
 GRADES = frozenset({"proven", "checked", "unsafe"})
 RULES = frozenset({"R1", "R2", "R3", "R4"})
 FAULTS = frozenset({"F01", "F02", "F03"})
+#: R4 的层（`docs/356` §6.2）：L1 定活 / L2 纪元。普查器今天只产出 L1。
+GC_TIERS = frozenset({"L1", "L2"})
 #: `checked` 的坏块实际做了什么（`docs/356` §5.2 / `docs/363`）：结构化 fault、
 #: `__loment_abort`（SIGILL）、还是走拒绝器的 join（跳过那一条访存）。
 EDGES = frozenset({"fault", "abort", "skip"})
@@ -63,6 +70,7 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
         _err(out, "LNT-SITES", "站点表的 sites 必须是数组")
         return out
     seen: set[tuple[str, str, int]] = set()
+    r4_alloc: dict[tuple[str, str, int], str] = {}
     proven = checked = unsafe = 0
     for s in sites:
         if (not isinstance(s, dict)
@@ -87,6 +95,32 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
                      f"{key} 是 proven，但 rule 不在 {sorted(RULES)}（得到 {s.get('rule')!r}）")
             if "edge" in s or "fault" in s:
                 _err(out, "LNT-SITES", f"{key} 是 proven，不该有 edge/fault（没有检查边）")
+            if s.get("rule") == "R4":
+                g = s.get("gc")
+                if not isinstance(g, dict) or g.get("tier") not in GC_TIERS \
+                        or g.get("free") is not False:
+                    _err(out, "LNT-SITES",
+                         f"{key} 是 proven + R4，但 gc 不是 "
+                         f"{{tier: L1|L2, free: false}}（得到 {g!r}）")
+                else:
+                    at = g.get("alloc_at")
+                    if (not isinstance(at, dict)
+                            or not isinstance(at.get("fn"), str)
+                            or not isinstance(at.get("blk"), str)
+                            or not isinstance(at.get("idx"), int)
+                            or isinstance(at.get("idx"), bool)):
+                        _err(out, "LNT-SITES",
+                             f"{key} 的 gc.alloc_at 不是 {{fn, blk, idx}}（得到 {at!r}）")
+                    else:
+                        akey = (at["fn"], at["blk"], at["idx"])
+                        prev = r4_alloc.get(akey)
+                        if prev is not None and prev != g["tier"]:
+                            _err(out, "LNT-SITES",
+                                 f"分配点 {akey} 被标成两层：{prev} 与 {g['tier']}")
+                        elif prev is None:
+                            r4_alloc[akey] = g["tier"]
+            elif "gc" in s:
+                _err(out, "LNT-SITES", f"{key} 不是 R4，不该带 gc 块")
         elif s["grade"] == "checked":
             checked += 1
             edge = s.get("edge")
@@ -114,6 +148,21 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
         for k, v in want.items():
             if counts.get(k) != v:
                 _err(out, "LNT-SITES", f"counts.{k} 是 {counts.get(k)!r}，应为 {v}")
+    gs = table.get("gc_sites")
+    if gs is not None:
+        if not isinstance(gs, dict) or any(
+                not isinstance(v, int) or isinstance(v, bool) or v < 0
+                for v in gs.values()):
+            _err(out, "LNT-SITES", f"gc_sites 必须是非负整数映射，得到 {gs!r}")
+        else:
+            unknown = set(gs) - {"l1", "l2"}
+            if unknown:
+                _err(out, "LNT-SITES", f"gc_sites 有不认识的键 {sorted(unknown)}")
+            l1_claimed = sum(1 for t in r4_alloc.values() if t == "L1")
+            if gs.get("l1", 0) < l1_claimed:
+                _err(out, "LNT-SITES",
+                     f"R4 站点点名的 L1 分配点有 {l1_claimed} 个，"
+                     f"gc_sites.l1 只有 {gs.get('l1')}")
     body = {k: v for k, v in table.items() if k != "seal"}
     want_seal = sha256_hex(canonical_bytes(body))
     if table.get("seal") != want_seal:
@@ -168,4 +217,30 @@ def verify_fault_coverage(table: object, doc: dict) -> list[Error]:
         if s.get("edge") != want:
             _err(out, "LNT-FAULT",
                  f"{key} 的坏块出口是 {s.get('edge')!r}，按产物开关应为 {want!r}")
+    return out
+
+
+def verify_gc_cross(table: object, doc: dict) -> list[Error]:
+    """R4 的两账交叉（`docs/380` §4）：站点表的 `gc_sites.l1` 必须等于产物的
+    `gc_ladder.l1`。
+
+    普查器数 L1 分配点靠的是 IR 里的形状（`maybe_collect` 钩子 + 编译期插的
+    `free`），编译器数的是 token 流上的同一条规则 —— **同一条决定的两个读数**。
+    普查器少认/多认一层，这里就红；公证人不重算生命周期，只核两张账一致。
+    只比 `gc_sites` 里**出现的**键：L2 还没落（普查器不产出），不比。
+    """
+    out: list[Error] = []
+    if not isinstance(table, dict) or not isinstance(table.get("gc_sites"), dict):
+        return out
+    ladder = doc.get("gc_ladder") if isinstance(doc, dict) else None
+    if not isinstance(ladder, dict):
+        _err(out, "LNT-GC", "站点表带了 gc_sites，但产物没有 gc_ladder")
+        return out
+    for tier in sorted(table["gc_sites"]):
+        got = table["gc_sites"][tier]
+        want = ladder.get(tier)
+        if got != want:
+            _err(out, "LNT-GC",
+                 f"站点表 gc_sites.{tier} 是 {got!r}，gc_ladder.{tier} 是 {want!r} "
+                 f"—— 两张账对不上")
     return out

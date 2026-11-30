@@ -19,6 +19,7 @@ from __future__ import annotations
 import http.client
 import http.server
 import ipaddress
+import socket
 import socketserver
 import subprocess
 import sys
@@ -37,7 +38,7 @@ PKG = ROOT / "lompi" / "store" / "internet" / "0.1.0"
 STD = ROOT / "lompi" / "store" / "std" / "0.1.0"
 PROBE = ROOT / "loment" / "build" / "internet_probe.lomt"
 IS_WIN = sys.platform == "win32"
-MODULES = ("ip", "uri", "http", "dns", "sock", "tcp", "udp")
+MODULES = ("ip", "uri", "http", "dns", "sock", "tcp", "udp", "resolver")
 
 TESTS: list[tuple[str, object]] = []
 
@@ -177,7 +178,7 @@ def test_internet_package_is_one_unit_without_name_collisions():
     deps = lomentc.resolve_deps(mod, ROOT, entry.parent, entry=entry)
     errs = lomentc.check(mod, deps=deps, _dep_pass=True)
     assert not errs, f"门面检查不过: {errs[:3]}"
-    print("      门面 (7 个模块一个单元) 检查通过")
+    print(f"      门面 ({len(MODULES)} 个模块一个单元) 检查通过")
 
 
 def _top_names(path: Path) -> set[str]:
@@ -1163,6 +1164,179 @@ def test_uri_parser_hardening():
     diff = _first_diff(got, want)
     assert not diff, f"uri 防守用例不一致 @ {diff}"
     print("      uri: 越界的分量选择子已拒绝 (不再读记录之外的槽位)")
+
+
+# ---------------------------------------------------------------- DNS 解析器 (本机假 resolver)
+
+def _dns_qname(q: bytes, off: int) -> tuple[str, int]:
+    """把一条**查询**里的 QNAME 解成点分文本。查询不带压缩指针。"""
+    labels: list[str] = []
+    p = off
+    while p < len(q):
+        n = q[p]
+        if n == 0:
+            return ".".join(labels), p + 1
+        if n >= 192:
+            raise ValueError("压缩指针不该出现在查询里")
+        labels.append(q[p + 1:p + 1 + n].decode("ascii", "replace"))
+        p += 1 + n
+    raise ValueError("QNAME 截断")
+
+
+class _FakeDNS:
+    """本机假 resolver (127.0.0.1, 端口由内核分配)。
+
+    只认 A: `a.test` -> 203.0.113.7, `retry.test` -> 198.51.100.9 (先丢首包),
+    `nx.test` -> NXDOMAIN, `timeout.test` -> 不回。**不打外网。**
+    """
+
+    def __init__(self) -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(0.2)
+        self.port: int = self.sock.getsockname()[1]
+        self.counts: dict[str, int] = {}
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def __enter__(self) -> "_FakeDNS":
+        return self
+
+    def __exit__(self, *a: object) -> None:
+        self._stop.set()
+        self.sock.close()
+
+    def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                data, addr = self.sock.recvfrom(2048)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            resp = self._answer(data)
+            if resp is not None:
+                self.sock.sendto(resp, addr)
+
+    def _answer(self, q: bytes) -> bytes | None:
+        if len(q) < 17:
+            return None
+        qid = q[:2]
+        name, pos = _dns_qname(q, 12)
+        if pos + 4 > len(q):
+            return None
+        qtype = int.from_bytes(q[pos:pos + 2], "big")
+        self.counts[name] = self.counts.get(name, 0) + 1
+        if name == "timeout.test":
+            return None
+        if name == "retry.test" and self.counts[name] == 1:
+            return None
+        question = q[12:pos + 4]
+        if name == "nx.test":
+            return (qid + b"\x81\x83" + (1).to_bytes(2, "big")
+                    + b"\x00\x00" * 3 + question)
+        if name == "a.test":
+            rdata = bytes([203, 0, 113, 7])
+        elif name == "retry.test":
+            rdata = bytes([198, 51, 100, 9])
+        else:
+            return (qid + b"\x81\x83" + (1).to_bytes(2, "big")
+                    + b"\x00\x00" * 3 + question)
+        answer = (b"\xc0\x0c" + qtype.to_bytes(2, "big") + b"\x00\x01"
+                  + (60).to_bytes(4, "big") + len(rdata).to_bytes(2, "big") + rdata)
+        return (qid + b"\x81\x80" + (1).to_bytes(2, "big") + (1).to_bytes(2, "big")
+                + b"\x00\x00" * 2 + question + answer)
+
+
+def _resolver_probe(port: int) -> str:
+    return _head("use resolver\nuse netretry") + f"""
+fn mark(n: i64) -> u32 {{
+    if n < 0 {{
+        return (0 as i32 - n) as u32;
+    }}
+    return 0;
+}}
+
+fn octet(p: ptr) -> u32 {{
+    wd(load8(p, 0)); w("."); wd(load8(p, 1)); w(".");
+    wd(load8(p, 2)); w("."); wd(load8(p, 3));
+    return 0;
+}}
+
+fn _start() {{
+    let out: ptr = alloc(64);
+    let sc: ptr = alloc(DNS_SCRATCH_BYTES);
+    let n1: i64 = dns_resolve_at(2130706433, {port}, "a.test", DNS_A, out, 64, 150, 7, sc, DNS_SCRATCH_BYTES);
+    w("A|"); wd(n1 as u32); w("|");
+    if n1 == 4 {{
+        octet(out);
+    }}
+    w("\\n");
+
+    let n2: i64 = dns_resolve_at(2130706433, {port}, "nx.test", DNS_A, out, 64, 150, 7, sc, DNS_SCRATCH_BYTES);
+    w("NX|"); wd(mark(n2)); w("\\n");
+
+    let n3: i64 = dns_resolve_at(2130706433, {port}, "timeout.test", DNS_A, out, 64, 120, 7, sc, DNS_SCRATCH_BYTES);
+    w("TMO|"); wd(mark(n3)); w("\\n");
+
+    let n4: i64 = dns_resolve_at(2130706433, {port}, "retry.test", DNS_A, out, 64, 150, 7, sc, DNS_SCRATCH_BYTES);
+    w("RETRY|"); wd(n4 as u32); w("|");
+    if n4 == 4 {{
+        octet(out);
+    }}
+    w("\\n");
+
+    w("BK|");
+    let a: u32 = 0;
+    while a < 6 {{
+        if a > 0 {{
+            w(",");
+        }}
+        wd(nr_delay_ms(a, 100, 1000, 0));
+        a = a + 1;
+    }}
+    w("\\n");
+
+    let s0: u32 = nr_delay_ms(2, 100, 1000, 0);
+    let s1: u32 = nr_delay_ms(2, 100, 1000, 12345);
+    let inb: u32 = 0;
+    if s0 >= 300 && s0 <= 500 {{
+        inb = 1;
+    }}
+    let dif: u32 = 0;
+    if s0 != s1 {{
+        dif = 1;
+    }}
+    w("BKS|"); wd(inb); w("|"); wd(dif); w("\\n");
+    syscall4(60, 0, 0, 0);
+}}
+"""
+
+
+@test
+def test_dns_resolver_and_retry():
+    """DNS resolver 端到端: 本机假 resolver 返回 A / NXDOMAIN, 首包丢弃后重试成功。
+
+    **不依赖外网**: 假 resolver 与探针都在本机。超时那条走 3 次 120ms 的
+    `SO_RCVTIMEO`; 重试那条由服务端只丢首包, 断言它**恰好**被问了 2 次。
+    """
+    with _FakeDNS() as srv:
+        with tempfile.TemporaryDirectory() as tds:
+            got = _kv(_run(_compile(_resolver_probe(srv.port), "dns_resolve",
+                                    Path(tds)), timeout=30))
+    assert got.get("A") == "4|203.0.113.7", f"A 记录不对: {got.get('A')!r}"
+    assert got.get("NX") == "1", f"NXDOMAIN 没按 -1 返回: {got.get('NX')!r}"
+    assert got.get("TMO") == "3", f"超时没按 -3 返回: {got.get('TMO')!r}"
+    assert got.get("RETRY") == "4|198.51.100.9", f"重试后没拿到第二条: {got.get('RETRY')!r}"
+    assert got.get("BK") == "75,150,300,600,750,750", \
+        f"退避表不对: {got.get('BK')!r}"
+    assert got.get("BKS") == "1|1", f"抖动不在界内或与种子无关: {got.get('BKS')!r}"
+    assert srv.counts.get("retry.test") == 2, \
+        f"首包丢弃后应恰好重试 1 次 (共 2 问): {srv.counts}"
+    assert srv.counts.get("timeout.test") == 3, \
+        f"超时应重发 2 次 (共 3 问): {srv.counts}"
+    print("      dns resolver: A / NXDOMAIN / 超时 / 首包丢弃重试 全绿; 退避表逐项相等")
 
 
 # ---------------------------------------------------------------- 入口

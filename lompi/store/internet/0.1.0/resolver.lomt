@@ -1,0 +1,213 @@
+// internet/resolver.lomt — DNS 解析器 (A / AAAA, UDP, 超时重发)
+//
+// 为什么单独一层: `dns.lomt` 是**纯逻辑** (报文的编解码), 裸机消费者只取 dns 时不该把
+// socket 拖进来。这一层是"把查询发出去、把应答收回来"的宿主部分, 依赖 dns + sock + udp。
+//
+// 边界 (刻意划窄, 不是没做完):
+//   * 只做 A / AAAA, 只做 IN 类; 不做 CNAME 追逐 (应答里第一条 A/AAAA 就是结果, CNAME
+//     的 RDATA 交给调用方自己再查);
+//   * 不做 DNSSEC、不做缓存、不做 `search` 域、不做 EDNS0; UDP 应答上限 512 字节,
+//     截断 (TC) 不回落 TCP —— 需要大应答请自己走 TCP;
+//   * 服务端地址由调用方给 (`server` + `port`): 读 `/etc/resolv.conf` 是另一层的事;
+//   * 每次查询 1 次首发 + 2 次超时重发 (共 `DNS_TRIES` 次), 每次等 `timeout_ms`;
+//   * 事务 id 由 `seed` 决定 (调用方给随机源); 应答的**源地址与 id 都必须对上**,
+//     对不上就继续收到本次超时 —— 不把别人的包当成答案。
+//
+// **缓冲由调用方给** (`scratch`, 至少 `DNS_SCRATCH_BYTES` 字节): 内建 alloc 是 64 KiB
+// bump arena, 解析器每次自己 alloc 的话长跑进程几十次查询就把堆吃光。调用方复用的形状
+// 与 `std/vec` / `std/map` 一致。
+//
+// 返回值: 成功 = 写进 out 的字节数 (A=4, AAAA=16);
+//         -1 = 服务端应答了但 rcode != 0, 或应答里一条记录都没有 (NXDOMAIN 也在这里);
+//         -2 = 报文不合法 / 找不到该类型记录 / id 或源地址对不上且重试用尽;
+//         -3 = 三次都超时;
+//         -4 = socket 建/设/发失败;
+//         -5 = out 或 scratch 容量不足。
+//
+// 命名: 公开 `dns_resolve_at`。自检 `test_resolver_*` (纯逻辑, 不碰网络)。
+
+module resolver
+
+use "dns.lomt"
+use "sock.lomt"
+use "udp.lomt"
+
+/// 一次查询最多发几次 (首发 + 2 次重发)。
+pub const DNS_TRIES: u32 = 3;
+/// `scratch` 的最小字节数: 报文 512 + sockaddr 16 + timeval 16 + 源地址 16 + socklen 8。
+pub const DNS_SCRATCH_BYTES: u32 = 568;
+/// 服务端应答了, 但 rcode != 0 或应答里一条记录都没有。
+pub const DNS_E_RCODE: i64 = -1;
+/// 报文不合法 / 找不到该类型记录 / id 或源地址对不上且重试用尽。
+pub const DNS_E_BAD: i64 = -2;
+/// 三次都超时。
+pub const DNS_E_TIMEOUT: i64 = -3;
+/// socket 建/设/发失败。
+pub const DNS_E_IO: i64 = -4;
+/// out 或 scratch 容量不足。
+pub const DNS_E_CAP: i64 = -5;
+
+/// 事务 id: 名字 + seed + attempt 的 16 位摘要。**不是密码学随机** —— 调用方给
+/// `seed` 时应取一个真随机源 (例如 `std/rng` 播种后取一个字), 这一层只负责"同一次
+/// 查询的 3 次重发用不同 id, 且外部猜不到种子就猜不到 id"。
+fn rsp_id(name: str, seed: u32, attempt: u32) -> u32 {
+    let h: u32 = seed ^ 2166136261;
+    let n: u32 = str_len(name);
+    let i: u32 = 0;
+    while i < n {
+        h = (h ^ str_byte(name, i)) * 16777619;
+        i = i + 1;
+    }
+    return (h ^ (attempt * 2654435761)) & 65535;
+}
+
+/// 应答的源地址是不是我们发去的那个 (family / port / ip)。
+fn rsp_from_server(from: ptr, server: u32, port: u32) -> bool {
+    return load8(from, 0) == 2 && load8(from, 1) == 0
+        && load8(from, 2) == ((port >> 8) & 255)
+        && load8(from, 3) == (port & 255)
+        && load8(from, 4) == ((server >> 24) & 255)
+        && load8(from, 5) == ((server >> 16) & 255)
+        && load8(from, 6) == ((server >> 8) & 255)
+        && load8(from, 7) == (server & 255);
+}
+
+/// 向 `server:port` 查一条 `name` 的 `qtype` (DNS_A / DNS_AAAA), 结果写进 `out`。
+///
+/// `server` 是**主机序的大端值** (`127.0.0.1` = 2130706433), 与 `ip_ip_v4_parse` /
+/// `sock_addr_in` 同一个表示。`seed` 由调用方给随机源; `timeout_ms` 是**每次**等待。
+/// `scratch` 至少 `DNS_SCRATCH_BYTES` 字节, 调用方可以跨查询复用。
+pub fn dns_resolve_at(server: u32, port: u32, name: str, qtype: u32,
+                      out: ptr, cap: u32, timeout_ms: u32, seed: u32,
+                      scratch: ptr, scratch_cap: u32) -> i64 {
+    if qtype != DNS_A && qtype != DNS_AAAA {
+        return DNS_E_BAD;
+    }
+    if qtype == DNS_A && cap < 4 {
+        return DNS_E_CAP;
+    }
+    if qtype == DNS_AAAA && cap < 16 {
+        return DNS_E_CAP;
+    }
+    if scratch_cap < DNS_SCRATCH_BYTES {
+        return DNS_E_CAP;
+    }
+    let q: ptr = scratch;                        // 512: 查询与应答共用一块
+    let sa: ptr = ((scratch as u64) + 512) as ptr;
+    let tv: ptr = ((scratch as u64) + 528) as ptr;
+    let from: ptr = ((scratch as u64) + 544) as ptr;
+    let sl: ptr = ((scratch as u64) + 560) as ptr;   // socklen_t (8 字节, 用前 4)
+
+    let fd: i64 = udp_socket();
+    if fd < 0 {
+        return DNS_E_IO;
+    }
+    sock_addr_in(sa, server, port);
+    sock_set_recv_timeout(fd, tv, timeout_ms as u64);
+
+    let attempt: u32 = 0;
+    while attempt < DNS_TRIES {
+        let id: u32 = rsp_id(name, seed, attempt);
+        let qn: u32 = dns_query_build(q, 512, id, name, qtype, 1);
+        if qn == DNS_NO {
+            sock_close(fd);
+            return DNS_E_BAD;
+        }
+        let snt: i64 = udp_send_to(fd, q, qn as u64, sa);
+        let proceed: u32 = 1;
+        if snt < 0 {
+            if !sock_retry(snt) {
+                sock_close(fd);
+                return DNS_E_IO;
+            }
+            proceed = 0;                         // 发送被信号打断: 直接进下一次 attempt
+        }
+        if proceed == 1 {
+            let run: u32 = 1;
+            while run == 1 {
+                store8(sl, 0, 16 as u8);         // 每次 recvfrom 前重置长度上限
+                store8(sl, 1, 0 as u8);
+                store8(sl, 2, 0 as u8);
+                store8(sl, 3, 0 as u8);
+                let got: i64 = udp_recv_from_len(fd, q, 512, from, sl);
+                if got <= 0 {
+                    // -11 (超时) / -4 (EINTR) 都算本次没拿到; 别的错误直接失败。
+                    if !sock_retry(got) {
+                        sock_close(fd);
+                        return DNS_E_IO;
+                    }
+                    run = 0;
+                } else {
+                    let gn: u32 = got as u32;
+                    if gn >= 12 && dns_is_response(q) && dns_hdr_id(q) == id
+                        && rsp_from_server(from, server, port) {
+                        let rc: u32 = dns_hdr_rcode(q);
+                        if rc != 0 {
+                            sock_close(fd);
+                            return DNS_E_RCODE;
+                        }
+                        if dns_hdr_count(q, 1) == 0 {
+                            sock_close(fd);
+                            return DNS_E_RCODE;
+                        }
+                        let w: u32 = dns_resp_find(q, gn, qtype, out, cap);
+                        sock_close(fd);
+                        if w == DNS_NO {
+                            return DNS_E_BAD;
+                        }
+                        return w as i64;
+                    }
+                    // 不是我们的包: 继续收, 直到本次超时。
+                }
+            }
+        }
+        attempt = attempt + 1;
+    }
+    sock_close(fd);
+    return DNS_E_TIMEOUT;
+}
+
+// ---------------------------------------------------------------- 自检 (纯逻辑)
+
+fn rsp_scratch() -> ptr {
+    return alloc(DNS_SCRATCH_BYTES);
+}
+
+fn test_resolver_id_is_stable_per_attempt() -> bool {
+    return rsp_id("a.test", 7, 0) == rsp_id("a.test", 7, 0)
+        && rsp_id("a.test", 7, 0) != rsp_id("a.test", 7, 1)
+        && rsp_id("a.test", 7, 0) != rsp_id("a.test", 8, 0);
+}
+
+fn test_resolver_id_is_16_bits() -> bool {
+    let i: u32 = 0;
+    while i < 100 {
+        let id: u32 = rsp_id("retry.test", i * 2654435761, i);
+        if id > 65535 {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn test_resolver_rejects_unsupported_qtype() -> bool {
+    let b: ptr = alloc(16);
+    let s: ptr = rsp_scratch();
+    return dns_resolve_at(2130706433, 53, "a.test", DNS_NS, b, 16, 10, 7, s,
+                          DNS_SCRATCH_BYTES) == DNS_E_BAD
+        && dns_resolve_at(2130706433, 53, "a.test", DNS_A, b, 3, 10, 7, s,
+                          DNS_SCRATCH_BYTES) == DNS_E_CAP
+        && dns_resolve_at(2130706433, 53, "a.test", DNS_AAAA, b, 15, 10, 7, s,
+                          DNS_SCRATCH_BYTES) == DNS_E_CAP
+        && dns_resolve_at(2130706433, 53, "a.test", DNS_A, b, 16, 10, 7, s,
+                          DNS_SCRATCH_BYTES - 1) == DNS_E_CAP;
+}
+
+fn test_resolver_source_match() -> bool {
+    let sa: ptr = alloc(16);
+    sock_addr_in(sa, 2130706433, 5353);
+    return rsp_from_server(sa, 2130706433, 5353)
+        && !rsp_from_server(sa, 2130706433, 53)
+        && !rsp_from_server(sa, 16777343, 5353);
+}

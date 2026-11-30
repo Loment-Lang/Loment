@@ -28,9 +28,25 @@ pub fn udp_send_to(fd: i64, p: ptr, n: u64, sa: ptr) -> i64 {
     return syscall6(UDPP_SYS_SENDTO, fd as u64, p as u64, n, 0, sa as u64);
 }
 
+/// 收一个数据报。`salen` 是调用方给的 `socklen_t` (8 字节, 用前 4): 调用前写 16,
+/// 内核回写实际长度。`sa` 非 0 时收下对端地址 (16 字节)。长跑调用应带自己的 `salen`,
+/// 不要走下面那个每次 `alloc` 的便利包装。
+pub fn udp_recv_from_len(fd: i64, p: ptr, cap: u64, sa: ptr, salen: ptr) -> i64 {
+    return syscall7(UDPP_SYS_RECVFROM, fd as u64, p as u64, cap, 0, sa as u64, salen as u64);
+}
+
 /// 收一个数据报。`sa` 非 0 时收下对端地址 (16 字节)。返回收到的字节数。
 pub fn udp_recv_from(fd: i64, p: ptr, cap: u64, sa: ptr) -> i64 {
-    return syscall7(UDPP_SYS_RECVFROM, fd as u64, p as u64, cap, 0, sa as u64, 0);
+    // 第 6 个实参是 `socklen_t*`：内核要读它当**写入上限**，也要回写实际长度。
+    // 以前这里传 0 —— `sa` 非空时 Linux 直接 EFAULT、PE 侧返回 -1，于是
+    // "带地址的 UDP 收" 从来没收成过（自检只验地址布局，没碰网络）。`resolver` 是
+    // 第一个真实调用者；16 是 `sockaddr_in` 的长度。
+    let sl: ptr = alloc(8);
+    store8(sl, 0, 16 as u8);
+    store8(sl, 1, 0 as u8);
+    store8(sl, 2, 0 as u8);
+    store8(sl, 3, 0 as u8);
+    return udp_recv_from_len(fd, p, cap, sa, sl);
 }
 
 // ---------------------------------------------------------------- 自检

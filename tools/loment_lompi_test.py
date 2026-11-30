@@ -1559,12 +1559,14 @@ def test_install_scripts_stay_pure_ascii():
 #: 两个包 4 -> 12，整棵树 246 -> 262。
 #: **2026-11-09 补 `system` / `os` 到 40**（`docs/327`）：system +28、os +33，
 #: 两包 12 / 7 -> 40 / 40，整棵树 262 -> **323**。
+#: **2026-11-29 补 `std/netretry` + `internet/resolver`**（P0-1 DNS）：
+#: std 148 -> 149、internet 11 -> 12，整棵树 332 -> 334，文件 345 -> 347。
 STORE_DIR = ROOT / "lompi" / "store"
-STORE_MODULES = {"std": 148, "host": 8, "internet": 11, "os": 44,
+STORE_MODULES = {"std": 149, "host": 8, "internet": 12, "os": 44,
                  "math": 9, "science": 6, "engineering": 4,
                  "dev": 15, "world": 22, "lowlevel": 12, "system": 41, "baremetal": 6,
                  "windows": 6}
-STORE_FILES = 345
+STORE_FILES = 347
 
 
 def _store_line(out: str) -> str:

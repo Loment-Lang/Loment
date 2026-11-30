@@ -1588,6 +1588,71 @@ fn pt_ty(out: ptr, o: u32, src: ptr, t: ptr, i: u32) -> u64 {
             return (fk as u64) * 4294967296 + (o as u64);
         }
     }
+    // 借用 `&T` / `&mut T` / `&a T`（`docs/299`）。与参考实现 `type_name` 及本仓
+    // parser.lomt 的 `put_type` 同口径：**切片借用规范化**（`&[T]` -> `[T]`、
+    // `&mut [T]` -> `mut [T]`），区域标记照写进类型串（`&a V`）。
+    // #2122：这里原来缺这一支 —— `&` 落到 `pt_mem` 只写出 token 本身，被引用类型
+    // 丢掉（形参 `v: &V` 发成 `"type": "&"`，结构体借用字段同病）。
+    if pt_tis(src, t, j, "&") {
+        let jb: u32 = j + 1;
+        let mf: u32 = 0;
+        if pt_tis(src, t, jb, "mut") {
+            mf = 1;
+            jb = jb + 1;
+        }
+        let rg: u32 = 0;
+        let rt: u32 = jb;              // 区域标记 token（rg == 1 时有效）
+        if pt_kind(t, jb) == 0 && (pt_kind(t, jb + 1) == 0 || pt_tis(src, t, jb + 1, "[")) {
+            rg = 1;
+            rt = jb;
+            jb = jb + 1;
+        }
+        // `[T]` 还是 `[T; N]`：找这个 `[` 的配对 `]`，深度 0 上有没有 `;`。
+        let sep: u32 = 0;
+        if pt_tis(src, t, jb, "[") {
+            let c: u32 = jb + 1;
+            let d: u32 = 0;
+            let done: u32 = 0;
+            while pt_kind(t, c) != 4 && done == 0 {
+                if pt_tis(src, t, c, "[") {
+                    d = d + 1;
+                } else if pt_tis(src, t, c, "]") {
+                    if d == 0 {
+                        done = 1;
+                    } else {
+                        d = d - 1;
+                    }
+                } else if pt_tis(src, t, c, ";") && d == 0 {
+                    sep = 1;
+                }
+                if done == 0 {
+                    c = c + 1;
+                }
+            }
+        }
+        if sep == 0 && pt_tis(src, t, jb, "[") {
+            // 切片借用 -> 规范化成切片本身
+            if mf == 1 {
+                o = pt_str(out, o, "mut ");
+            }
+            let rs: u64 = pt_ty(out, o, src, t, jb);
+            o = (rs % 4294967296) as u32;
+            j = (rs / 4294967296) as u32;
+            return (j as u64) * 4294967296 + (o as u64);
+        }
+        o = pt_str(out, o, "&");
+        if mf == 1 {
+            o = pt_str(out, o, "mut ");
+        }
+        if rg == 1 {
+            o = pt_mem(out, o, src, pt_off(t, rt), pt_tlen(t, rt));
+            o = pt_str(out, o, " ");
+        }
+        let rb: u64 = pt_ty(out, o, src, t, jb);
+        o = (rb % 4294967296) as u32;
+        j = (rb / 4294967296) as u32;
+        return (j as u64) * 4294967296 + (o as u64);
+    }
     if pt_tis(src, t, j, "mut") && pt_tis(src, t, j + 1, "[") {
         o = pt_str(out, o, "mut [");
         let r0: u64 = pt_ty(out, o, src, t, j + 2);
@@ -4681,6 +4746,69 @@ fn pt_ty_sub(out: ptr, o: u32, unit: ptr, t: ptr, i: u32,
             fk = (rr / 4294967296) as u32;
             return (fk as u64) * 4294967296 + (o as u64);
         }
+    }
+    // 借用 `&T` / `&mut T` / `&a T`（`docs/299`）—— 与 `pt_ty` 的那一支**同形**，递归走
+    // 自己（`&T` 里的 `T` 落到下面的形参钩子，换成实参类型）。#2122：与 `pt_ty` 一样，
+    // 这一支原来也缺 —— 实例化的借用字段/形参发成 `"type": "&"`。
+    if pt_tis(unit, t, j, "&") {
+        let jb: u32 = j + 1;
+        let mf: u32 = 0;
+        if pt_tis(unit, t, jb, "mut") {
+            mf = 1;
+            jb = jb + 1;
+        }
+        let rg: u32 = 0;
+        let rt: u32 = jb;              // 区域标记 token（rg == 1 时有效）
+        if pt_kind(t, jb) == 0 && (pt_kind(t, jb + 1) == 0 || pt_tis(unit, t, jb + 1, "[")) {
+            rg = 1;
+            rt = jb;
+            jb = jb + 1;
+        }
+        // `[T]` 还是 `[T; N]`：找这个 `[` 的配对 `]`，深度 0 上有没有 `;`。
+        let sep: u32 = 0;
+        if pt_tis(unit, t, jb, "[") {
+            let c: u32 = jb + 1;
+            let d: u32 = 0;
+            let done: u32 = 0;
+            while pt_kind(t, c) != 4 && done == 0 {
+                if pt_tis(unit, t, c, "[") {
+                    d = d + 1;
+                } else if pt_tis(unit, t, c, "]") {
+                    if d == 0 {
+                        done = 1;
+                    } else {
+                        d = d - 1;
+                    }
+                } else if pt_tis(unit, t, c, ";") && d == 0 {
+                    sep = 1;
+                }
+                if done == 0 {
+                    c = c + 1;
+                }
+            }
+        }
+        if sep == 0 && pt_tis(unit, t, jb, "[") {
+            // 切片借用 -> 规范化成切片本身
+            if mf == 1 {
+                o = pt_str(out, o, "mut ");
+            }
+            let rs: u64 = pt_ty_sub(out, o, unit, t, jb, lt, ntp, ags);
+            o = (rs % 4294967296) as u32;
+            j = (rs / 4294967296) as u32;
+            return (j as u64) * 4294967296 + (o as u64);
+        }
+        o = pt_str(out, o, "&");
+        if mf == 1 {
+            o = pt_str(out, o, "mut ");
+        }
+        if rg == 1 {
+            o = pt_mem(out, o, unit, pt_off(t, rt), pt_tlen(t, rt));
+            o = pt_str(out, o, " ");
+        }
+        let rb: u64 = pt_ty_sub(out, o, unit, t, jb, lt, ntp, ags);
+        o = (rb % 4294967296) as u32;
+        j = (rb / 4294967296) as u32;
+        return (j as u64) * 4294967296 + (o as u64);
     }
     // 钩子①: 名字位置上如果是类型形参 -> 换成实参的类型（形参在 lt+1, lt+3, …）
     if pt_kind(t, j) == 0 && !pt_tis(unit, t, j, "mut") {

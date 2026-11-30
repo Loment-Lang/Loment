@@ -124,6 +124,13 @@ EXTRA_COVERED = (
     # 自举侧自己的 IR 单元：`[u8; N]` / 切片 / 大段 const 都有
     "loment/selfhost/ir_mem.lomt",
     "loment/selfhost/ir_for.lomt",
+    # ---- 借用类型（`docs/299`，#2122）：`&V` / `&mut V` / `&[u32]` / `&[u32; 2]` /
+    # `&a [u32]` 的形参、返回与结构体字段。这一支曾经发成 `"type": "&"`（被引用类型
+    # 丢掉），钉"参考与自举对借用参数逐字节一致"。
+    "loment/selfhost/pos/borrow.lomt",        # `&V`/`&mut V` 形参 + `&u32` 字段 + `&[u32]`
+    "loment/selfhost/pos/slice_borrow.lomt",  # `&[u32; 2]` + 区域标记返回 `&a [u32]`
+                                              # （`choose lifetime_manual`）
+    "loment/selfhost/ir_borrow.lomt",         # `&Holder` / `&mut u32` / `&u32` 解引用
     # 第九维 `fp`（`docs/348`）：函数类型的**渲染**（`(A,B)->C` 无空格）与
     # 闭包/包装函数在形态对象里的样子 —— 别的语料一份都没有函数类型。
     "loment/selfhost/fp/ir_fp.lomt",
@@ -169,6 +176,48 @@ EXTRA_REFUSED = {
     # 走不到形式对象那一句 —— 所以这里比的轴是它的话（`docs/299` §9）。
     "loment/examples/arg_shape/main.lomt": "自举侧还不收",
 }
+
+#: **类型面全表**（`#2122`）：每一行一种类型语法，配它该发出的形参类型串。
+#:
+#: 右边是**第三种意见** —— 从 `docs/299` 的规范化口径抄下来的字面量，不是从哪个实现
+#: 跑出来的：切片借用（`&[T]` / `&mut [T]`）规范化成切片本身，数组借用（`&[T; N]`）
+#: **不**规范化，区域标记（`&a T`）照写进串，泛型实参在形式对象里已经是**实例名**
+#: （`Pair_u32_u32`）。两个实现一起错，这条也会红。
+#:
+#: 区域标记那一组的第一格 `a: [u32]` 是**区域名必须指向形参**（`docs/299` §5）：
+#: `&a u32` 的 `a` 指的是形参 `a` 的借用区域，所以不能凭空写一个 `a`。
+#:
+#: **表里没有的两格**（各自有登记，不是漏了）：
+#:   * `[Wrap<u32>]` / `[Wrap<u32>; 2]` / `&Wrap<u32>` / `&[Wrap<u32>]` —— 自举侧的实例
+#:     改名是**整串精确匹配**（`pt_map_slice` 拿整段类型串查表），落在容器里的实例名
+#:     不改；参考实现先单态化再发，给的是 `Wrap_u32`。放进来必然红 —— 在把改名做成
+#:     结构化之前，这一格由 `#2164` 盯着。
+#:   * `Wrap<Wrap<u32>>` / `Pair<Wrap<u32>, u32>` —— 嵌套泛型实参在自举检查器报 E0185，
+#:     是**已登记的子集边界**（`tools/loment_crash_test.py` 那段注解），两边本来就不该一致。
+TYPE_FORMS = (
+    # (形参声明, 按声明顺序该出现的类型串)
+    ("p: u32", ("u32",)),
+    ("p: Pair<u32, u32>", ("Pair_u32_u32",)),
+    ("p: [u32]", ("[u32]",)),
+    ("p: mut [u32]", ("mut [u32]",)),
+    ("p: [u32; 4]", ("[u32; 4]",)),
+    ("p: &u32", ("&u32",)),
+    ("p: &mut u32", ("&mut u32",)),
+    ("p: &V", ("&V",)),
+    ("p: &[u32]", ("[u32]",)),                 # 切片借用 -> 切片本身
+    ("p: &mut [u32]", ("mut [u32]",)),
+    ("p: &[u32; 4]", ("&[u32; 4]",)),          # 数组借用**不**规范化
+    ("p: &mut [u32; 4]", ("&mut [u32; 4]",)),
+    ("p: (u32) -> u32", ("(u32)->u32",)),      # 函数类型：逗号后无空格
+    ("p: (u32, &u8) -> [u16]", ("(u32,&u8)->[u16]",)),
+    # ---- 区域标记（`choose lifetime_manual`）
+    ("a: [u32], p: &a u32", ("[u32]", "&a u32")),
+    ("a: [u32], p: &mut a u32", ("[u32]", "&mut a u32")),
+    ("a: [u32], p: &a [u32]", ("[u32]", "[u32]")),          # 区域不进串（放不下）
+    ("a: [u32], p: &a [u32; 2]", ("[u32]", "&a [u32; 2]")),
+    ("a: [u32], p: &a V", ("[u32]", "&a V")),
+)
+
 
 TESTS: list = []
 
@@ -258,6 +307,53 @@ def test_potato_emit_matches_reference():
                 f"  参: {w[i] if i < len(w) else '<eof>'!r}")
         ok += 1
     print(f"      {ok} 份单元的形式对象与参考实现逐字节相同")
+
+
+@test
+def test_type_forms_match_reference_byte_for_byte():
+    """类型面**逐支**对齐（`#2122`）：每个写法一份最小单元。
+
+    `test_potato_emit_matches_reference` 只在**语料**上比 —— `#2122` 漏的正是"语料里
+    没有一份带借用形参"，于是那条判据绿着、缺口也绿着。这里把类型语法按分支列出来，
+    漏一支就红在那一支的写法上。断言分两半：先钉**串**（`TYPE_FORMS` 的第三种意见，
+    两个实现一起错也逃不掉），再钉**字节**（自举侧发的整个对象与参考实现相同）。
+    """
+    stage1 = _stage1()
+    if stage1 is None:
+        return
+    pre = (
+        "module typeforms\n"
+        "choose lifetime_manual\n"
+        "choose fp\n"
+        "\n"
+        "struct V {\n    a: u32,\n}\n"
+        "\n"
+        "struct Wrap<T> {\n    v: T,\n}\n"
+        "\n"
+        "struct Pair<A, B> {\n    a: A,\n    b: B,\n}\n"
+        "\n"
+    )
+    with tempfile.TemporaryDirectory(prefix="loment-typeforms-") as td:
+        for i, (decl, want) in enumerate(TYPE_FORMS):
+            p = Path(td) / f"tf{i}.lomt"
+            p.write_text(pre + f"fn take({decl}) -> u32 {{\n    return 0;\n}}\n",
+                         encoding="utf-8")
+            rel = p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else str(p)
+            ref = _want(rel)
+            got = tuple(q["type"] for q in json.loads(ref)["functions"][0]["params"])
+            assert got == want, f"{decl!r}: 形参类型串 {list(got)} != 期望 {list(want)}"
+            r = _run(stage1, rel)
+            assert r.returncode == 0, (
+                f"{decl!r}: stage1 退出码 {r.returncode}，stderr={r.stderr[-300:]}")
+            if r.stdout != ref:
+                g, w = r.stdout.splitlines(), ref.splitlines()
+                j = next((k for k in range(min(len(g), len(w))) if g[k] != w[k]),
+                         min(len(g), len(w)))
+                raise AssertionError(
+                    f"{decl!r}: 第 {j + 1} 行不同\n"
+                    f"  盘: {g[j] if j < len(g) else '<eof>'!r}\n"
+                    f"  参: {w[j] if j < len(w) else '<eof>'!r}")
+    print(f"      {len(TYPE_FORMS)} 种类型语法逐支对齐（串 + 逐字节）")
 
 
 @test

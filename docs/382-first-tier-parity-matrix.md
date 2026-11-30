@@ -1,6 +1,7 @@
 # 382 · 第一梯队对位矩阵（Rust / C++ / Zig / Go / Swift）
 
-> 状态: **骨架已定 + 语言核心 / 类型系统 / 内存模型 / 并发 / 元编程 / FFI 首批已核**（2026-11-29）。
+> 状态: **主矩阵合齐**（2026-11-29）：§2–§7 语言侧 15 行已核；§8 平台 6 行；§9 工具链并入
+> `docs/384` 的 13 行；§10 标准库并入 `docs/383` 的 12 行；§12 出 P0 认领单 5 条。
 > 基点: `origin/main` `2a4f0768`（2026-11-22）。分支 `dept/ideas`。
 > 上游: `docs/379`（银行收银系统标尺的五层缺口）· `docs/158`（冻结面）· `docs/210`（GC/arena）·
 > `docs/241`（internet）· `docs/245`（线程）· `docs/173`（FFI）· `docs/348`（函数指针与闭包）·
@@ -53,7 +54,7 @@
 ### 0.5 本表不声称跑过判据
 
 `判定` 来自代码行；`证伪判据` 列是"怎么把它变成红/绿"的命令。
-**真跑过的行单独记在 §13**（今天 4 条，命令与输出都在）。
+**真跑过的行单独记在 §13**（今天 6 条，命令与输出都在）。
 
 ### 0.6 `0.1.6 定位` 列：三档，一个判据
 
@@ -141,27 +142,70 @@
 
 ## 8. 平台
 
-（待填；归属：本文档与工具链主管共同核。表头照抄 §1）
+`lomelf --target` 是**封闭二选一**（`elf|pe`，`:11248`），所以下面每个"缺"都能指到同一行；
+"有"的格子另有实测。
 
-- x86-64：Linux ELF / Windows PE（今天唯一跑过的组合）
-- aarch64：有没有产物、有没有执行过（`docs/162:253`）
-- riscv / WASM / 裸机：`no_std` 档能到哪一步
-- macOS：有没有目标、链接器是什么
-- 目标三元组与交叉编译：`--target` 的接受面
+| 能力 | 判定 | 0.1.6 定位 | Loment 今天 | Rust | C++ | Zig | Go | Swift | 证据 | 证伪判据 | 成本 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| x86-64（Linux ELF / Windows PE） | `有` | `必须` | 两个容器都出。本机实测：`user_hello` → `.ll` → `lomelf --target pe` → 35840 B PE，直接运行输出 `M67 RESULT: PASS loment-user`，退出码 0。 | 两目标一等公民 | 原生 | 原生 | 原生 | 原生 | `tools/lomelf.py:11248` | `lomentc --emit-llvm` → `lomelf --target pe` → 直接运行，期望 `M67 RESULT: PASS`（§13.6 跑过） | — |
+| 裸机（x86_64-unknown-none） | `半` | `0.1.7+` | freestanding **只有 `loment dbg` 这条路径**用（`--target=x86_64-unknown-none -ffreestanding -g -c`）；`loment build` 没有裸机目标，`--target` 只在 `lomelf` 的 `elf\|pe` 里。`loment/build/loment.ld` 在，但没有任何"无 OS 启动"的判据 —— `tools/loment_boot.py` 头注写明它是**FujoOS 用户态**运行，`bootprobe` 的实测也是 Linux 上的 `uname` 探针（`docs/167:69`）。 | `#![no_std]` + `x86_64-unknown-none` + `bootimage` | `-ffreestanding -nostdlib` + 链接脚本 | `-target x86_64-freestanding` | 需 TinyGo | 无 | `tools/loment.py:388` + `tools/loment_boot.py:2` | qemu-system-x86_64 加载 bootprobe 的 ELF、串口出第一行；今天**没有这条判据**（执行面 `未核`） | M |
+| aarch64 | `半` | `0.1.7+` | 发射通：同一份 IR 经 LLVM 出 `elf64-littleaarch64`（本机反汇编 `d65f03c0 ret`），判据 `tools/loment_p9_test.py:66`；但**自家链接器没有架构开关**，aarch64 只能走 clang 链，执行还要 qemu-aarch64（本机无）。 | 一等公民 | 交叉工具链 | 原生交叉 | `GOARCH=arm64` | 交叉工具链 | `tools/lomelf.py:11248` + `tools/loment_p9_test.py:66` | 判据改名：`loment build` 直接出 aarch64 ELF 并在 qemu 上跑出同一行 `M67 RESULT: PASS`；今天只能靠 clang 那一路 | M |
+| riscv | `缺` | `0.1.7+` | 全仓无 riscv 后端（`lomelf.py` 里 0 处匹配），目标表里也没有。 | tier2 目标 | 交叉工具链 | `riscv64-freestanding` | `GOARCH=riscv64` | 无官方 | `tools/lomelf.py:11250` | 出 riscv64 产物并在 qemu-riscv64 跑出同一行；今天必红 | L |
+| WASM | `缺` | `0.1.7+` | 全仓无 wasm 目标、无 wasm ABI/运行时。 | `wasm32-unknown-unknown` | emscripten | `wasm32-freestanding` | `GOOS=js GOARCH=wasm` | 实验性 | `tools/lomelf.py:11250` | 出 `.wasm` 并在 node 里跑出同一行；今天必红 | L |
+| macOS | `缺` | `0.1.7+` | 没有目标三元组、没有 Mach-O 发射器（`lomelf` 只写 ELF / PE 两种容器）。 | 一等公民 | clang 原生 | 原生 | 原生 | 原生 | `tools/lomelf.py:11248` | 出 Mach-O 并在 macOS 上跑出同一行；今天必红 | L |
 
-## 9. 工具链（归属：工具链主管）
+**与 384 的一条冲突（我判 `半`，384 判 `有`）**：384 的裸机行依据是
+`tools/ci.py:1144` 的 qemu 通道；读那条通道可知它起的是 **FujoOS 内核**（`-kernel` + `-initrd`），
+`tools/loment_boot.py` 也是把 Loment 程序放进 FujoOS 用户态跑，两者都不是"无 OS 启动"。
+所以裸机的**产物面**（freestanding 编译 + 链接脚本）算有，**启动面**没有任何判据 ⇒ `半`，
+执行面写 `未核`。这条冲突不改 384，等工具链主管复核。
 
-表头照抄 §1，填完把行名同步到本文，不另起一份表。
+## 9. 工具链
 
-待核：包管理 · 构建 · 交叉编译 · LSP · 调试器（DAP，局部变量读不出，`tools/loment_dap.py:40`）·
-profiler · fuzz · 增量编译 · doc / fmt / lint · 测试 harness（`loment test` 只跑纯逻辑，`docs/148` §7）。
+> 合并自 `docs/384-toolchain-alignment.md`（源表在 `dept/toolchain`，只作源表，不再另起矩阵）。
+> 多目标那五行已拆进 §8。发货面按本机 `0.1.5.1`（`~/.local/Loment/bin`，`loment commands` 39 条）核过；
+> 开发树 `tools/loment.py` 是另一套入口，两者不是一回事。
 
-## 10. 标准库（归属：标准库主管）
+| 能力 | 判定 | 0.1.6 定位 | Loment 今天 | Rust | C++ | Zig | Go | Swift | 证据 | 证伪判据 | 成本 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 包管理 | `半` | `0.1.7+` | `lompi 0.2.0` 随包发货：install/fetch/check/list/show/tree/resolve/verify/plan/obj，sha256 锁；registry 只走明文 http，无 TLS、无 publish、版本精确匹配 | cargo | vcpkg/Conan | `zig fetch` + 哈希 | go mod（proxy+sumdb） | SwiftPM | `lompi/lpi_cli.lomt:998-1023` + `docs/236:5` | 假 registry 走 http 拉包（`test_fetch_pulls_the_registry_over_http_itself`）；TLS 与 publish 无判据 = `未核` | M |
+| 构建系统 | `有` | `必须` | `loment build` 增量 + 内容哈希缓存；自带链接器 `loment-lomelf`，包内不需要 clang；Linux tar.gz / Windows zip / setup.exe | cargo | cmake/ninja | `zig build` | `go build` | SwiftPM | `tools/loment_build.py:1-20` + `tools/loment_dist.py:5-7` | `loment_build_test`；`loment_dist_test`（装出来的编译器产物与参考逐字节相同） | — |
+| 增量编译 | `有` | `必须` | 内容哈希寻址的 IR 缓存（编译器身份 + 源 + 依赖进键），单元级跳过；冷 0/2 命中 72.2ms → 热 2/2 命中 4.6ms | rustc 查询级增量 | ninja/ccache 文件级 | 无（每次全编） | 包级缓存 | 模块级 | `tools/loment_cache.py:1-30` + `tools/loment_build.py:1-12` | `python tools/loment_build.py <dir> --report` 两次，看 `[COLD]/[HOT]` 命中数 | — |
+| 交叉编译 | `半` | `0.1.7+` | 后端交 clang/LLVM：同一份 IR 可发 aarch64（`elf64-littleaarch64` + `d65f03c0 ret`）；自家链接器只认 `EM_X86_64`，交叉产物只能走 clang 链，无 qemu 执行通路 | `--target` + rust-lld | 工具链文件 | `-target` + 自带链接器 | `GOOS/GOARCH` | `--triple` | `tools/lomelf.py:9376` + `tools/loment_p9_test.py:66` | clang 交叉命令 + `llvm-objdump -f`；自家链接器对 aarch64 目标报错 | L |
+| 调试信息（DWARF） | `半` | **`0.1.6 必须`** | IR 层齐全（M59：`!DICompileUnit`/`!DIFile`/`!DISubprogram`/`!DILocalVariable` + `#dbg_declare` + 逐指令 `!dbg`），clang `-g` 能落 6 个 `.debug_*`；**发货链路一个调试节都不带**：ELF 过 `loment-lomelf` 只剩 `.text/.data/.bss`，PE 只剩 `.text/.idata/.data` | DWARF5 | DWARF/CodeView | DWARF4 | DWARF | DWARF | `tools/lomentc.py:17830` + `tools/lomelf.py:8948` | 同一份 `--debug` IR：clang `-g` 出 6 个 `.debug_*`，`lomelf` 出 0 个（本机实测） | M |
+| 调试器接入 | `半` | `0.1.7+` | DAP：按行断点 / continue / next / stepIn / stepOut / stackTrace / scopes / registers；只跑 WSL ptrace，无局部变量、无多帧、**不在安装包** | rust-gdb/lldb | gdb/lldb | gdb/lldb | delve | lldb | `tools/loment_dap.py:13` + `tools/loment_dap.py:40-46` | `loment_dap_test`；Windows 原生调试无判据 = `未核` | L |
+| 性能剖析 | `缺` | `0.1.7+` | 只有 `loment bench`（函数级计时）与 `loment cov`（IR 块覆盖）；lvm 边剖面是 JIT 反馈输入，不是用户剖析器；无采样、无火焰图 | perf/flamegraph | perf/VTune | 无自带（用 perf） | pprof 内建 | Instruments | `tools/loment.py:247` + `tools/loment.py:326` | `grep -rn "flamegraph\|sampler" tools/` → 空；无采样入口 | M |
+| 模糊测试 | `缺` | `0.1.7+` | 无 fuzz 目标、无插桩；只有固定种子 120 例的性质测试 | cargo-fuzz | libFuzzer/AFL | 无自带 | `go test -fuzz` | 走 libFuzzer | `tools/lomentc_test.py:2022` | `grep -rn "libFuzzer\|afl" tools/` → 空；唯一 hit 是性质测试 | M |
+| 文档生成 | `有` | `必须` | `loment doc`：枚举/结构/函数签名出 Markdown；另有 book 站点生成器 | rustdoc | doxygen | `zig doc` | `go doc` | DocC | `tools/lomdoc.py` | `loment doc <file> --out x.md` → `[OK]`，产物含 `# API:`（`loment_doc_test`） | — |
+| 格式化 | `有` | `必须` | `loment fmt`，Python 与 Loment 两个实现**逐字节相同**（42 语料 + 幂等） | rustfmt | clang-format | `zig fmt` | gofmt | swift-format | `tools/lomfmt.py` | `loment_fmt_test` 比两实现逐字节 | — |
+| lint | `半` | `0.1.7+` | 错误级 E001–E038 + `loment diag` 修复建议 + 仓库级 `loment slop`；**没有编译通过后的告警级规则** | clippy | clang-tidy | 无自带 | `go vet` | SwiftLint（第三方） | `tools/loment_diag.py:1-8` + `tools/loment_slop.py:1` | `grep -n "W0[0-9][0-9]" tools/lomentc.py` → 空（无告警码） | M |
+| LSP | `有` | `必须` | completion / definition / formatting / publishDiagnostics；VS Code 宿主 + 6 条命令 + debugger 贡献点；无 hover/rename/引用 | rust-analyzer | clangd | zls | gopls | SourceKit-LSP | `tools/loment_lsp.py:360-376` + `editors/vscode/package.json` | C8/C11（`tools/loment_audit.py:51,63`）**本轮未复跑**，这一格是 code-level 不是测过的 | — |
+| 单测与基准 | `半` | `0.1.7+` | 开发树有 `loment test`（`test_*() -> bool`）与 `loment bench`；**发货 39 条命令里没有**；harness 走 `emit_rust` + rustc，不是自带后端 | cargo test/bench | ctest/google-bench | `zig test` | `go test -bench` | XCTest | `tools/loment.py:214` + `tools/loment.py:247` | `loment test loment/examples/native_concat.lomt` → 5/5 PASS；`loment bench … --n 1000` 出两条路径 ns 表 | S（装包）/ L（去 rustc） |
 
-表头照抄 §1，填完把行名同步到本文，不另起一份表。
+## 10. 标准库
 
-待核：TLS（边界写在 `lompi/store/internet/0.1.0/tls.lomt:9-13`）· DNS 解析器（只有 RFC 1035 报文）·
-HTTP/2 · keep-alive · 容器与字符串 · 序列化 · 加密原语 · 时间/时区 · 正则 · unicode · 错误类型。
+> 合并自 `docs/383-stdlib-alignment.md`（源表在 `dept/stdlib`，只作源表）。383 判 `有 6 / 半 6 / 缺 0`；
+> 合并时把它的"判据名"证据挪进**证伪判据**列，**证据**列只留 `路径:行` —— 3 条只剩判据名的格子因此降 `未核`
+> （见每行末）。
+
+| 能力 | 判定 | 0.1.6 定位 | Loment 今天 | Rust | C++ | Zig | Go | Swift | 证据 | 证伪判据 | 成本 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 容器 | `半` | `0.1.7+` | `vec` 是 u32 动态数组、`map` 是 u64→u64 开放寻址，**都靠调用方持有缓冲**；无泛型容器、无自动扩容（满时原样返回） | `Vec<T>`/`HashMap` | `std::vector`/`unordered_map` | `ArrayList`/`AutoHashMap` | slice/map | `Array`/`Dictionary` | `lompi/store/std/0.1.0/vec.lomt:1` + `lompi/store/std/0.1.0/map.lomt:6-7` | `loment test …/vec.lomt` → 12/12；`map.lomt` → 14/14。红法：写 `Vec<u8>` 必须被语言面拒（无泛型约束时只能靠具体类型） | M |
+| 字符串 | `半` | `0.1.7+` | `str` 只承载编译期字面量；运行期文本是 `(ptr, off, len)`（`text.lomt`）；**无 owned string** | `String`/`&str` | `std::string`/`string_view` | `[]u8`/`[]const u8` | `string` | `String`/`Substring` | `lompi/store/std/0.1.0/string.lomt:1-8` + `lompi/store/std/0.1.0/text.lomt:4` | `loment test …/trim.lomt` → 7/7；`utf8` → 12/12；`string.lomt` 走 Rust emit 报 16×E0133（测试通路缺口，不是库算错） | M |
+| IO | `有` | `必须` | `fdio`：EINTR 重试、短写补完、pread/pwrite、readv/writev；`stdio` 只做格式化那半（`FILE*` 刻意划到 world 面） | `std::io` | `<cstdio>`/iostream | `std.fs.File` | `os`/`bufio` | `FileHandle` | `lompi/store/os/0.1.0/fdio.lomt:1-10` + `lompi/store/std/0.1.0/stdio.lomt:6-8` | 核心 fd 路径的独立判据 `未核`（模块自检只覆盖 `io_iov_*` / `io_short_write` 辅助函数） | — |
+| 文件系统 | `有` | `必须` | tmp+fsync+rename 原子写、复制/删树、遍历、mmap、lockfile、watcher | `std::fs` | `<filesystem>` | `std.fs` | `os`/`io/fs` | `FileManager` | `lompi/store/os/0.1.0/fsops.lomt:1-12` | 原子写的崩溃一致性没有独立判据（`fsops.lomt` 自检只覆盖纯辅助函数）⇒ 一致性面 `未核` | — |
+| 网络 | `半` | **`0.1.6 必须`** | tcp/udp/sock/ip/uri 在；**无 resolver**（主机名→IP），因此只能对 IPv4 字面量；无退避重试；HTTP/2、重定向、gzip 未做 | `std::net` + 第三方 resolver | asio/Beast | `std.net` | `net` | `Network` | `lompi/store/internet/0.1.0/dns.lomt:9-10` + `lompi/store/internet/0.1.0/httpsrv.lomt:16-18` | `loment_internet_test::test_http_client_against_real_server`（真起 Python `http.server`，明文）；resolver 今天无判据 = 红（P0-1 在建） | M |
+| TLS | `半` | **`0.1.6 必须`** | 套件只有 `TLS_CHACHA20_POLY1305_SHA256`、密钥交换只有 x25519、证书只有 Ed25519 叶证书，文件头明写"不声称与真实服务器互通" | rustls/openssl | OpenSSL | `std.crypto.tls` | crypto/tls | Network.framework | `lompi/store/internet/0.1.0/tls.lomt:9-13` | `loment test …/tls.lomt` → 7/7；对一个 RSA/ECDSA 证书的真 HTTPS 站握手必红（`loment_internet_test` 的 `MODULES` 不含 tls） | L |
+| JSON | `有` | `必须` | 游标读取、零分配、不建 DOM；`jsonw` 写出；刻意不解析 double（用 `jsn_num_parts` 精确拆） | serde_json | nlohmann | `std.json` | encoding/json | Codable | `lompi/store/std/0.1.0/jsn.lomt:1-10` | `loment_json_test::test_json_library_matches_python`；`jsn.lomt` → 34/34 | — |
+| 正则 | `有` | `必须` | 编译成字节码 + 显式回溯栈 + UTF-8；语句边界以文件头为准 | regex | `<regex>` | 无自带 | regexp | NSRegularExpression | `lompi/store/std/0.1.0/regex.lomt:1-20` | `loment_regex_test::test_the_loment_engine_agrees_with_cpython_re`（对 CPython `re`）；`regex.lomt` → 1/1 | — |
+| 时间 | `半` | `0.1.7+` | `clock_gettime`/`nanosleep` + 排版/时长 + 固定偏移；**无 IANA tzdata**：`Asia/Shanghai` 不能解析、不能换算 DST | chrono/time | `<chrono>` + tzdb | `std.time` | time | Foundation | `lompi/store/os/0.1.0/time.lomt:1-8` + `lompi/store/world/tzoff.lomt:3-6` | `loment test …/clock.lomt` → 21/21；tzdata 判据无 ⇒ 时区名解析面 `未核` | L |
+| 测试 | `有` | `必须` | `loment test FILE` 发现 `test_*() -> bool`；store 里 316 文件、2601 条 `fn test_`；无"一条命令跑全 store"的聚合门禁 | cargo test | ctest | `zig test` | `go test` | XCTest | `tools/loment.py:9` + `tools/loment.py:214` | `loment_tools_test::test_m61_test_framework` | — |
+| 并发原语 | `半` | **`0.1.6 必须`** | 全部原子原语只有 `atomic_add`；没有 CAS/xchg/fence，无锁栈与引用计数写不出来；`os/thread` 有 futex/mutex/cond/join；`thread_spawn` 之后自动 GC 不再运行、堆只增不减 | `std::sync`/`Atomic*` | `<atomic>`/`<thread>` | `std.Thread`/`std.atomic` | `sync`/`sync/atomic` | `Synchronization` | `lompi/store/std/0.1.0/atomics.lomt:8-11` + `lompi/store/std/0.1.0/atomics.lomt:21-26` | 无锁栈 2 线程 × 100k 后计数 = 200000；今天编译就红（无 `cas`） | S |
+| 数学 | `有` | `必须` | `mathf` 归约+级数，~1 ULP，**不承诺正确舍入**；`bigint`/`linalg`/`complex` 在 | `std::f64`/num | `<cmath>` | `std.math` | `math`/`math/big` | Foundation | `lompi/store/std/0.1.0/mathf.lomt:1-24` | `loment test …/mathf.lomt` → 25/25；`bigint.lomt` → 27/27 | — |
+
+**降 `未核` 的三条**（383 只给了判据名/模块自检，指不到 `路径:行`）：IO 的 fd 主路径判据、
+文件系统的崩溃一致性判据、时间的时间名解析判据。它们的**模块存在性**有行可指，所以判定不是 `缺`；
+但"这条判据真的跑过"没有行可指 ⇒ 该面写 `未核`。
 
 ## 11. 生态与治理
 
@@ -169,6 +213,35 @@ HTTP/2 · keep-alive · 容器与字符串 · 序列化 · 加密原语 · 时�
 IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332+ 模块全为自产，`docs/329:103`）。
 
 ## 12. 批次闸门：从矩阵筛 `必须`
+
+### 12.1 P0 认领单（阶段 2 起点）
+
+每一行都要能回答 §0.6 的反问："缺它，0.1.6 的哪句对外说法变假？"答不上来的已剔除。
+
+| 编号 | P0 行 | 归属 | PR | 判据 | 依赖 | 状态 |
+|---|---|---|---|---|---|---|
+| P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | `feat/p0-dns-resolver`（号待回报） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **已开工** |
+| P0-2 | TLS 真实服务器互通（RSA/ECDSA 证书链 + SNI + ALPN + 主机名校验） | 标准库主管 | — | 对 RSA/ECDSA 证书的真 HTTPS 站握手并取回 200；主机名不匹配必须拒 | P0-1 | 已登记，排 P0-1 后，不派工 |
+| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | `feat/p0-dwarf-lomelf`（号待回报） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **已开工** |
+| P0-4 | 原子操作面：CAS / xchg / fence 内建 | 语言线（LMS·LVM·LNotary 群） | — | 用 CAS 写的无锁栈编译通过，2 线程 × 100k 后计数 = 200000 | 内建表（`:60`）+ lowering + 自举侧同步 | 只登记，不派工 |
+| P0-5 | 并发原语：线程 + 自动回收 | 运行时线（LMS·LVM·LNotary 群） | — | 同一份 `gc_auto` 程序，单线程版与 `thread_spawn` 版固定轮数后堆占用相同，且 join 点后回收真的发生 | safepoint 协议（`docs/245:287`） | 只登记，不派工 |
+
+**为什么这五条是骨干（一句一句可反驳）**
+
+- P0-1：不发它，"能联网"只等于"能连 IPv4 字面量"——0.1.6 的"网络可用"就是假话。
+- P0-2：模块对外叫 TLS，文件头自己写"不与真实服务器互通"；不发它，"能接真实世界"是假话。
+- P0-3：安装包编出来的程序零调试节；不发它，VS Code F5 调 `.lomt` 这个卖点没有事实基础。
+- P0-4：0.1.6 把线程当卖点；缺 CAS，引用计数 / once / 无锁队列一条都写不出来。
+- P0-5：`gc_auto` + 线程只增不减；不发它，"多线程可长跑"是假话。
+
+### 12.2 棘轮：`必须` 但**不需要新动工**
+
+这些格子今天已成立，`必须` 的意思是**不许回退**；判据见各行"证伪判据"。
+
+- 语言侧：借用与生命周期（§4）· 线程（§5）· `extern fn`/`--link` Linux 侧（§7）· 模式匹配（§2）。
+- 标准库：IO（§10）· 文件系统 · JSON · 正则 · 测试 · 数学；工具链：构建系统（§9）· 增量编译 · 文档生成 · 格式化 · LSP。
+
+### 12.3 判定理由：`必须` 哪句变假 / `0.1.7+` 为什么不是骨干
 
 规则：**只有 `0.1.6 定位 = 必须` 的行进 0.1.6 批次**；`0.1.7+` 每行必须跟一句
 "为什么不进 0.1.6"，否则视为没写完；`观望` 必须先补证据再判。
@@ -256,3 +329,35 @@ $ python tools/lomentc.py bound_probe.lomt --check   # fn pick<T: Eq2>(a: T, b: 
 
 `docs/379` 的 `tools/lomentc.py:1011`（alloc 64 KiB）在 `2a4f0768` 上已漂成 `@__loment_free`
 的中间；arena 在 `:1097`，hosted 档 1 MiB 在 `:1188`。**引用旧文档的行号前必须重核。**
+
+### 13.6 x86-64：PE 产物本机跑通
+
+```
+$ python tools/lomentc.py loment/examples/user_hello.lomt --emit-llvm <TEMP>\u.ll --emit-potato <TEMP>\u.json
+[OK] loment\examples\user_hello.lomt -> ...\u.json (3350B)
+[OK] loment\examples\user_hello.lomt -> ...\u.ll (1220B)
+
+$ python tools/lomelf.py <TEMP>\u.ll --target pe -o <TEMP>\u.exe
+[OK] ...\u.ll -> ...\u.exe (35840 B, text 29854 B, data 56 B)
+
+$ <TEMP>\u.exe
+M67 RESULT: PASS loment-user
+exit=0
+```
+
+结论：`有` —— PE 这条链路（编译器 → 自带链接器 → 运行）今天在本机闭合。
+
+### 13.7 裸机：为什么判 `半` 而不是 `有`
+
+```
+$ git grep -n "Loment 程序在 FujoOS" -- tools/loment_boot.py
+tools/loment_boot.py:2: # loment_boot.py — Loment 程序在 FujoOS 用户态运行 (M67/M76/M77/M78, docs/149)
+
+$ git grep -n "bootprobe" -- docs/167-loment-native-elf.md
+docs/167-loment-native-elf.md:69: bootprobe    M76 sysname=Linux / M76 RESULT: PASS bootprobe      rc=0
+```
+
+结论：`bootprobe` 的实测是 **Linux 用户态**的 `uname` 探针，`loment_boot.py` 把它放进
+**FujoOS 用户态**；`tools/ci.py:1144` 那条 qemu 是 FujoOS **内核**启动台（`-kernel` + `-initrd`）。
+三者都不是"无 OS 启动"。freestanding 参数只在 `loment dbg`（`tools/loment.py:388`）——
+所以产物面算有、启动面没有判据 ⇒ `半`，执行面 `未核`。

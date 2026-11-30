@@ -172,6 +172,45 @@ diff p.sites.json q.sites.json     # 期望：空
 
 ---
 
+### 3.4 第一阶段窄版本：今天就能写判据的那一格
+
+猜想要能发货，不能只当定理。这一步**不要求 OL 成立**，也不动语言面。
+
+**发什么**：`block_ladder` —— 把 `gc_ladder` 的四个计数扩成**逐块一行**：
+
+```
+block_ladder: [
+  { alloc_site: 7, rung: "L2", free_site: 12   },   // 有界槽，L2，第 12 号站点归还
+  { alloc_site: 9, rung: "L1", free_site: null }    // 最后一次用处之后还，永不回填
+]
+```
+
+三个字段，由 IR 单源算出（不读源码、不跑程序）：`alloc_site` 与 `rung` 今天已经有（`gc_ladder`
+就是它们的计数），**新增的只有 `free_site` 这一列** —— 也就是 `docs/356` §6.2 的 R4 要的那条边。
+
+**为什么不是新发明**：`sites` 已经是逐站点坐标（`tools/lms_sites.py`），`fault_ladder` 已经是
+逐站点的 `{site, op, grade, kind}`（`docs/356` §6.1），`gc_ladder` 已经是逐层的计数（Potato v10）。
+`block_ladder` 只补"站点 → 块"这条边，与 DWARF 行表补"指令 → 源行"同一类工程，不是一条新理论。
+
+**卡在哪一层工程极限**：`free_site` 的**唯一性**。条件释放（`if c { free(p) }`）与跨函数 free
+让同一块有多个 free 点，今天没有任何一件东西能把它们收成一个值 —— 这正是 §3 K2 那一层，
+也是 OL 的边界在工程上的样子。**所以第一阶段只收"单 free 点"的块，多 free 点的块写 `free_site: "multi"`**，
+不假装能判。
+
+**验收判据（今天就能写，先红）**：`tools/lnotary_test.py::test_block_ladder_separates_wiring`
+- 输入：§3 K1 造的那一对程序（站点表逐字节相同、`gc_ladder` 四数逐字节相同、接线不同）；
+- 期望：`block_ladder` 在 `free_site` 或 `rung` 上有一格不同，而旧的两份账逐字节相同；
+- 先红：今天没有 `block_ladder`，判据直接 `KeyError`。
+
+**这一档不依赖 OL**：即使 OL 最终被证伪，`block_ladder` 仍然是一份更好的账 ——
+它把 R4 缺的那条边补上了，而补边本身不需要任何猜想成立。
+
+**不撞定理**：这一档不是判定器，不说"安全可判定"，也不动语义 —— 它只把一条已经在 IR 里的边
+（`free` 站点）抄进产物，所以绕开了 `docs/262` §2·A 的 Rice 那一族与停机问题。
+本文里真正会被定理打的只有两个种子，已在 §7 点名（C1 撞 Rice、C6 撞停机问题与 `a[i%100]`）。
+
+---
+
 ## 4. 成立后什么过时（具体到文件与节）
 
 1. **`docs/356` §6.2 的 R4 定义**（"R4 是与 `gc_ladder` 的交叉点"）降级为 `H` 的**特例**；

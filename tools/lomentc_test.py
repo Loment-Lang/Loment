@@ -209,6 +209,58 @@ def test_int_constant_expression_cast_is_accepted():
 
 
 @test
+def test_deref_cast_precedence_2116():
+    """#2116：`*r as u64` 是 `(*r) as u64` —— `as` 的优先级低于一元 `*`，不是 `*(r as u64)`。
+
+    参考实现的 `parse_postfix` 曾把 `as` 吸进一元操作数的后缀里，于是解引用的结果被
+    当成借用去 cast、cast 的结果被当成指针去解引用，报出两条假错（"as 只能作用于
+    整型/布尔 (得到 &u32)" + "`*` 只能解引用借用或 `ptr`"）。自举侧（checker 按 token
+    区间判 `as` 在最外层）与 Rust 都是 `(*r) as u64`。
+    """
+    NL = chr(10)
+    head = NL.join(["module m", "choose runtime", ""])
+    plain = head + NL.join([
+        "fn f() -> u32 {",
+        "    let x: u32 = 5;",
+        "    let r: &u32 = &x;",
+        "    let y: u64 = *r as u64;",
+        "    return 0;",
+        "}", "",
+    ])
+    assert errs(plain) == [], errs(plain)
+    paren = head + NL.join([
+        "fn f() -> u32 {",
+        "    let x: u32 = 5;",
+        "    let r: &u32 = &x;",
+        "    let y: u64 = (*r) as u64;",
+        "    return 0;",
+        "}", "",
+    ])
+    assert errs(paren) == [], errs(paren)
+    # 两种写法的 IR 必须**逐字节一致** —— 它们本来就是同一棵 AST。
+    assert lomentc.emit_llvm(parse(plain), ROOT, []) == \
+        lomentc.emit_llvm(parse(paren), ROOT, [])
+    # `as` 仍比二元 `*` 紧：`x as u64 * 2` 是 `(x as u64) * 2`。
+    tighter = head + NL.join([
+        "fn f() -> u64 {",
+        "    let x: u32 = 3;",
+        "    return x as u64 * 2;",
+        "}", "",
+    ])
+    assert errs(tighter) == [], errs(tighter)
+    # 不误伤：解引用后转 `ptr`（整数 -> ptr，M83）照过。
+    doptr = head + NL.join([
+        "fn f() -> u32 {",
+        "    let x: u32 = 5;",
+        "    let r: &u32 = &x;",
+        "    let p: ptr = *r as ptr;",
+        "    return 0;",
+        "}", "",
+    ])
+    assert errs(doptr) == [], errs(doptr)
+
+
+@test
 def test_demo_parses_and_checks():
     mod = lomentc.load(DEMO)
     deps = lomentc.resolve_deps(mod, ROOT, DEMO.parent, entry=DEMO)

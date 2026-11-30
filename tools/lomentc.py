@@ -1671,6 +1671,10 @@ PRECEDENCE = {
     "<<": 8, ">>": 8,
     "+": 9, "-": 9,
     "*": 10, "/": 10, "%": 10,
+    # `as` 低于一元、高于二元乘除（#2116）：`*r as u64` 是 `(*r) as u64`，
+    # `x as u64 * 2` 是 `(x as u64) * 2`。它不在下面的二元循环里消费
+    # （右侧是类型不是表达式），只由 `_parse_expr` 的那格 ident 分支读这个数。
+    "as": 11,
 }
 
 # ---------------------------------------------------------------- 语法树
@@ -5840,6 +5844,17 @@ class Parser:
         left = self.parse_unary()
         while True:
             t = self.peek()
+            # `as` 在**一元之后、二元之前**消费（#2116）。原来 parse_postfix 把 `as`
+            # 吸进一元操作数的后缀里，于是 `*r as u64` 被解析成 `*(r as u64)`：
+            # cast 的右值拿去解引用、借用的结果拿去 cast，报出两条假错。自举侧
+            # （checker 按 token 区间判 `as` 在最外层）与 Rust 都是 `(*r) as u64`。
+            # 消费之后仍接 parse_postfix：`.f` / `[i]` / `?` 照旧比 `as` 结合得紧。
+            if t.kind == "ident" and t.val == "as":
+                if PRECEDENCE["as"] < min_prec:
+                    break
+                self.next()
+                left = self.parse_postfix(Cast(left, self.type_name(), t.line))
+                continue
             if t.kind != "punct":
                 break
             op = t.val
@@ -6175,9 +6190,6 @@ class Parser:
                 idx = self.parse_expr()
                 self.expect("punct", "]")
                 e = Index(e, idx, t.line)
-            elif self.at("ident", "as"):  # 类型转换 (M16 起需要)
-                t = self.next()
-                e = Cast(e, self.type_name(), t.line)
             elif self.at("punct", "?"):  # M9: 错误传播
                 t = self.next()
                 e = Try(e, t.line)

@@ -12,7 +12,7 @@
 
 
 lomc_test 25
-lomentc_test 271
+lomentc_test 272
 lspe_test 87
 potato_test 21
 loment_ct_test 2

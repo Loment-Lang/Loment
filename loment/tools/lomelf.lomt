@@ -909,6 +909,11 @@ fn dbg_put(tab: ptr, t: ptr, id: u32, ln: u32) {
 /// 一次预扫：`!N = !DILocation(line: M` 进映射表，`!DIFile(filename:, directory:)` 进四个格。
 /// **必须在 emit 之前跑** —— 元数据行在 IR 尾部，流式编译到函数时还没经过它们。
 fn dbg_scan(tab: ptr, t: ptr, n: u32) {
+    // 映射区与行程序区都住在输入缓冲尾部（`M_DBMAP` 起）。正文长到那里就会压上 ——
+    // **点名拒**，不静默把 IR 改坏（那会变成"编译出一份谁也解释不了的程序"）。
+    if n > M_DBMAP {
+        let _f: u32 = fail("the IR is too large for the debug-info buffers kept in the input-buffer tail");
+    }
     let i: u32 = 0;
     while i < n {
         let le: u32 = logical_end(t, i, n);

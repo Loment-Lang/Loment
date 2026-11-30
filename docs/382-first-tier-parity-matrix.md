@@ -223,7 +223,7 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 |---|---|---|---|---|---|---|
 | P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | **#2158**（`feat/p0-dns-resolver`） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **判据绿**（`#2158` 14 pass / 0 fail，`mergeState=CLEAN`）；已 rebase 到 `a4600046`，待合并 |
 | P0-2 | TLS 真实服务器互通（RSA/ECDSA 证书链 + SNI + ALPN + 主机名校验） | 标准库主管 | 无 | 对 RSA/ECDSA 证书的真 HTTPS 站握手并取回 200；主机名不匹配必须拒 | P0-1 | 只登记 |
-| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | **#2157**（`feat/p0-dwarf-lomelf`） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **实现与镜像判据绿**（`loment_elf_test` 94/94；双实现 `21624B` 逐字节相同）；**PR 集成红待修**（genesis/trust/caps/预算——selfhost 改动未重生成记录，非镜像判据） |
+| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | **#2157**（`feat/p0-dwarf-lomelf`） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **实现与镜像判据绿**（`loment_elf_test` 95/95；双实现 `21624B` 逐字节相同）；**CI 全绿**（run `46520979062`，10/10 `success`）；PR #2157 `CLEAN`，待合并 |
 | P0-4 | 原子操作面：CAS / xchg / fence 内建 | 语言线（LMS·LVM·LNotary 群） | — | 用 CAS 写的无锁栈编译通过，2 线程 × 100k 后计数 = 200000 | 内建表（`:60`）+ lowering + 自举侧同步 | 只登记，不派工 |
 | P0-5 | 并发原语：线程 + 自动回收 | 运行时线（LMS·LVM·LNotary 群） | — | 同一份 `gc_auto` 程序，单线程版与 `thread_spawn` 版固定轮数后堆占用相同，且 join 点后回收真的发生 | safepoint 协议（`docs/245:287`） | 只登记，不派工 |
 

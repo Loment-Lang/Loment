@@ -8,8 +8,8 @@
   "genesis": {
     "mode": "100755",
     "name": "lomelf-linux-x64.elf",
-    "sha256": "2a091b8e726bb4ae96af6d815ae6e226f678f8c4fe4f21db4c7316b9a9dae19a",
-    "size": 339176
+    "sha256": "f6614e7fe658edf82635fa86ede486800afd723d836da83f8ec7a2f2de109a04",
+    "size": 339336
   },
   "genesis_source_closure": {
     "files": [
@@ -30,8 +30,8 @@
       },
       {
         "path": "loment/tools/lomelf.lomt",
-        "sha256": "1af166c16f5178787e1e3c7ff70a4c6aa6784a1fc113a131243a6cb3393b400c",
-        "size": 408619
+        "sha256": "e2ff774ac4bc6c25fe1d6325e999a8e7c7087a5f1f56a5b454f3b84c210f521c",
+        "size": 409161
       },
       {
         "path": "loment/tools/win_shim_data.lomt",
@@ -39,13 +39,13 @@
         "size": 73751
       }
     ],
-    "sha256": "05f8e8a050913a8e89cf71824a94ed99404da7238b041f943d4c48c2832e6aa9"
+    "sha256": "f2368a22640ecb3e2042f10cc023ef48492895ab6e8673a0aa717dc9593a8b1d"
   },
   "inputs": {
     "mirror": {
       "path": "loment/tools/lomelf.lomt",
-      "sha256": "1af166c16f5178787e1e3c7ff70a4c6aa6784a1fc113a131243a6cb3393b400c",
-      "size": 408619
+      "sha256": "e2ff774ac4bc6c25fe1d6325e999a8e7c7087a5f1f56a5b454f3b84c210f521c",
+      "size": 409161
     },
     "seed": {
       "path": "loment/build/selfhost_driver.ll",
@@ -54,8 +54,8 @@
     }
   },
   "mirror_ir": {
-    "sha256": "ee6af249496299fe0f37464f50c7e16534744066eced0b1405ab6ce86d4c298a",
-    "size": 1784844
+    "sha256": "59d0d7a10233ce64d341bd9182076ec2343ba024efa31c1e9ab03e0c3173b5aa",
+    "size": 1786183
   },
   "seed_env": {
     "host": "windows",

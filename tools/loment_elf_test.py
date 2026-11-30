@@ -2954,6 +2954,53 @@ def test_both_linkers_agree_on_a_negative_immediate():
 
 
 @test
+def test_both_linkers_chmod_the_output_to_0755():
+    """孪生判据 (#2129): 两个链接器对同一份最小 `.ll` 在 POSIX 上的产物都是 0755。
+
+    `tools/lomelf.py` 写完后 `os.chmod(out, 0o755)`；镜像 (`loment/tools/lomelf.lomt`)
+    只 open(0644) 不 chmod —— 直接调用 `loment-lomelf` 的调用方拿到**不可执行**的产物。
+    `loment build` 的启动器会补 chmod，所以只测 build 看不见这条漂移；这里直接驱动两个
+    链接器本身，产物落在 **WSL 原生 /tmp**（drvfs 上的 mode 位是合成的，全 777 不作数），
+    再 `stat -c %a` 核两份产物、并各执行一遍（修前是 `Permission denied`，rc 126）。
+    """
+    if not (_clang() and _wsl()):
+        print("      SKIP: 无 clang/WSL")
+        return
+    r0 = _sh("python3 --version", 60)
+    if r0.returncode != 0:
+        print("      SKIP: POSIX shell 里没有 python3（参考链接器 CLI 跑不了）")
+        return
+    mir = _mirror()
+    ir = """define i32 @main() {
+entry:
+  ret i32 0
+}
+"""
+    llrepo = ROOT / "loment" / "build" / "_2129_mode.ll"
+    ref_out = f"{_T}2129_ref.elf"
+    mir_out = f"{_T}2129_mir.elf"
+    try:
+        llrepo.write_text(ir, encoding="utf-8", newline="\n")
+        # 参考侧走 CLI（`main()` 的 chmod 只在**落盘**时发生，`lomelf.compile_ll` 不落盘）。
+        r1 = _sh(f"cd {_wsl_path(ROOT)} && python3 tools/lomelf.py "
+                 f"loment/build/_2129_mode.ll -o {ref_out}; echo -n $?", 300)
+        assert r1.returncode == 0, r1.stderr[-300:]
+        # `lomelf.py` 会把 `[OK] …` 打到 stdout，退出码接在最后一行。
+        assert r1.stdout.decode().strip().splitlines()[-1] == "0", "参考链接器退出非 0"
+        rc2, err2 = _mirror_run(mir, "loment/build/_2129_mode.ll", mir_out)
+        assert rc2 == 0, f"镜像退出 {rc2}: {err2[-300:]}"
+        r3 = _sh(f"stat -c '%a' {ref_out} {mir_out}", 60, text=True)
+        modes = r3.stdout.strip().split()
+        assert modes == ["755", "755"], f"两份产物的模式不对 (期望都 755): {modes}"
+        for out in (ref_out, mir_out):
+            r4 = _sh(f"{out}; echo -n $?", 60, text=True)
+            assert r4.stdout.strip() == "0", f"{out} 不可执行 (rc {r4.stdout.strip()!r})"
+    finally:
+        llrepo.unlink(missing_ok=True)
+    print("      两个链接器对同一份输入: 产物模式都是 0755 且可直接执行")
+
+
+@test
 def test_lomelf_rebuilds_the_compiler_without_clang():
     """**重建不需要 clang**: lomelf(种子) -> 一个能用的 Loment 编译器, 且它自编译
     `driver.lomt` 的产物**与种子逐字节相同**（定点成立）。整条链没有 clang 参与。

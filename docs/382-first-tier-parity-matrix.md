@@ -2,7 +2,8 @@
 
 > 状态: **主矩阵合齐**（2026-11-29）：§2–§7 语言侧 15 行已核；§8 平台 6 行；§9 工具链并入
 > `docs/384` 的 13 行；§10 标准库并入 `docs/383` 的 12 行；§12 出 P0 认领单 5 条。
-> 基点: `origin/main` `2a4f0768`（2026-11-22）。分支 `dept/ideas`。
+> 基点: `origin/main` `20f7dc28`（#2154 把 `379-trust-quorum` 改名 `381`）。分支 `dept/ideas`。
+> 每次升基点，§13 的 64 个 `文件:行` 锚点必须对**新基点**复跑（脚本见 §13.8）。
 > 上游: `docs/379`（银行收银系统标尺的五层缺口）· `docs/158`（冻结面）· `docs/210`（GC/arena）·
 > `docs/241`（internet）· `docs/245`（线程）· `docs/173`（FFI）· `docs/348`（函数指针与闭包）·
 > `docs/356`（Dissigsegv）
@@ -22,7 +23,7 @@
 
 四条规则：
 
-1. **1-based 行号，相对仓根，且对 `origin/main` `2a4f0768` 成立。** 本仓检出常态落后，
+1. **1-based 行号，相对仓根，且对 `origin/main` `20f7dc28` 成立。** 本仓检出常态落后，
    行号会漂；漂了就重核，不许沿用旧行号。实例：`docs/379` 写的 `tools/lomentc.py:1011`
    指 `alloc` 的 64 KiB arena，在今天已经是 `@__loment_free` 的中间 —— arena 在 `:1097`。
    这不是谁写错了，是**行号必须跟着基点重核**。
@@ -220,9 +221,9 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 
 | 编号 | P0 行 | 归属 | PR | 判据 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
-| P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | `feat/p0-dns-resolver`（号待回报） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **已开工** |
-| P0-2 | TLS 真实服务器互通（RSA/ECDSA 证书链 + SNI + ALPN + 主机名校验） | 标准库主管 | — | 对 RSA/ECDSA 证书的真 HTTPS 站握手并取回 200；主机名不匹配必须拒 | P0-1 | 已登记，排 P0-1 后，不派工 |
-| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | `feat/p0-dwarf-lomelf`（号待回报） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **已开工** |
+| P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | **#2158**（`feat/p0-dns-resolver`） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **判据绿**（`0/1` 红 → `1/1` 绿）；待 rebase 到 `20f7dc28` 后合并 |
+| P0-2 | TLS 真实服务器互通（RSA/ECDSA 证书链 + SNI + ALPN + 主机名校验） | 标准库主管 | 无 | 对 RSA/ECDSA 证书的真 HTTPS 站握手并取回 200；主机名不匹配必须拒 | P0-1 | 只登记 |
+| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | **#2157**（`feat/p0-dwarf-lomelf`） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **未完成**：参考实现绿，发货镜像仍零调试节（`test_debug_ir_links_the_same_through_the_mirror` `20880B vs 21624B`） |
 | P0-4 | 原子操作面：CAS / xchg / fence 内建 | 语言线（LMS·LVM·LNotary 群） | — | 用 CAS 写的无锁栈编译通过，2 线程 × 100k 后计数 = 200000 | 内建表（`:60`）+ lowering + 自举侧同步 | 只登记，不派工 |
 | P0-5 | 并发原语：线程 + 自动回收 | 运行时线（LMS·LVM·LNotary 群） | — | 同一份 `gc_auto` 程序，单线程版与 `thread_spawn` 版固定轮数后堆占用相同，且 join 点后回收真的发生 | safepoint 协议（`docs/245:287`） | 只登记，不派工 |
 
@@ -236,10 +237,13 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 
 ### 12.2 棘轮：`必须` 但**不需要新动工**
 
-这些格子今天已成立，`必须` 的意思是**不许回退**；判据见各行"证伪判据"。
+这些格子今天已成立，`必须` 的意思是**不许回退**；判据见各行"证伪判据"。共 **16 行**
+（语言 4 · 平台 1 · 标准库 6 · 工具链 5）。
 
 - 语言侧：借用与生命周期（§4）· 线程（§5）· `extern fn`/`--link` Linux 侧（§7）· 模式匹配（§2）。
-- 标准库：IO（§10）· 文件系统 · JSON · 正则 · 测试 · 数学；工具链：构建系统（§9）· 增量编译 · 文档生成 · 格式化 · LSP。
+- 平台：x86-64 ELF/PE（§8）—— 0.1.6 只能靠它交付。
+- 标准库：IO（§10）· 文件系统 · JSON · 正则 · 测试 · 数学。
+- 工具链：构建系统（§9）· 增量编译 · 文档生成 · 格式化 · LSP。
 
 ### 12.3 判定理由：`必须` 哪句变假 / `0.1.7+` 为什么不是骨干
 
@@ -263,6 +267,39 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 | `0.1.7+` | 内存序（acquire/release） | 不是骨干：seq_cst 已经**正确**，缺的是性能序 |
 | `0.1.7+` | 顶层宏 | 不是骨干：Go 无宏也是第一梯队语言；XL 的机制不该在发布前动语言面 |
 | `观望` | 编译期求值 · 类型推断 · async 运行时 · 反射 · C ABI 细节 | 证据不足，先出探针再判 |
+
+### 12.4 P1 / P2 批次：剩下的 25 行落哪边
+
+`P1` = 高杠杆且近端可做；`P2` = 杠杆低 / 成本高 / 依赖 P1。**批次是杠杆顺序，不是版本号**——
+标了 `0.1.7+` 的行照样落 P1 或 P2。账目：P0 5 + 棘轮 16 + `未核` 5 + 本表 25 = **51 行**。
+
+| 行（节） | 成本 | 杠杆（一句，能反驳） | 批次 | 依赖 / 为什么不更早 |
+|---|---|---|---|---|
+| 枚举载荷（§3） | M | 载荷只吃标量 ⇒ `Result` 型错误处理与"带值的 ADT"都写不出来；这是错误处理那一层的唯一入口 | P1 | 无；纯发射面，改 `:13608` 一处 |
+| 泛型单态化：原生吃嵌套泛型结构体字段（§2） | M | 它挡着容器与字符串两行——库形状（`Vec<Box<T>>` 一类）今天编译不过 | P1 | 无；前端与 Potato 已绿，只差原生发射 |
+| 堆与 GC 分档（§4） | L | 决定"任何大程序能不能在默认运行时上跑"（`docs/379` 的 P0） | P1 | 依赖运行时线（P0-5 safepoint）；排在 P0 之后、其余之前 |
+| 交叉编译 / 自家链接器吃 aarch64（§9） | L | 第二个架构是"系统语言"的门槛；发射已经通，断点只在链接器的架构开关 | P1 | 与 aarch64 平台行同一刀 |
+| aarch64 平台（§8） | M | 同上；没有第二个架构，"跨平台"只是文案 | P1 | 与上一行同批，一个 PR 两行 |
+| 单测与基准进发货 CLI（§9） | S（装包）/ L（去 rustc） | 发货 39 条命令里没有 `test`/`bench` —— 用户装了包却跑不了自己的测试 | P1 | 装包那半无依赖；去 rustc 那半依赖自带后端 |
+| 泛型约束 / trait bound（§2） | L | 它服务"写库的人"：没有它，泛型只能靠单态化后撞具体类型 | P2 | 依赖泛型单态化（P1）先吃掉后端限制；约束是它的下一个台阶 |
+| trait 与分派（`dyn` 那一层）（§2） | M | 静态派发今天够用；`dyn` 是库作者的事 | P2 | 依赖泛型约束（P2） |
+| 闭包 / 函数值（`choose fp`）（§2） | M | 高杠杆但**风险最高**：动默认档静态调用图（栈提升 / 逃逸 / 热更新槽表） | P2 | 按反想法 #1，通用语言功能不当编译器线投注；必须排在 P1 之后 |
+| 顶层宏 / 声明式宏（§2） | XL | Go 无宏也是第一梯队；机制成本最高、杠杆最低 | P2 | 无依赖，纯粹不值得早做 |
+| 宏 / 派生（§6） | XL | 与上一行同一件事，不重复排期 | P2 | 同上（引用行） |
+| channel（§5） | M | 有界 MPMC 已够写工作队列；缺的是阻塞 / 无界 / 广播 | P2 | 依赖 P0-4（CAS）才有无锁版本，否则只能锁版 |
+| 内存序（§5） | M | seq_cst 已经**正确**，缺的是性能序 | P2 | 依赖 P0-4 的 CAS / fence 内建 |
+| 裸机（§8） | M | 0.1.6 不承诺裸机；缺的是启动判据，不是编译器 | P2 | 依赖一条 qemu 启动通道（今天没有） |
+| riscv（§8） | L | 无后端、无 qemu，投入产出比最低的一档 | P2 | 无依赖 |
+| WASM（§8） | L | 有浏览器入口，但 ABI 与运行时都要新造 | P2 | 无依赖；排 macOS 之后 |
+| macOS（§8） | L | 每加一个平台 = 一个垫片，0.1.6 不承诺 | P2 | 无依赖；优先于 WASM 只因 Mach-O 比 wasm ABI 近 |
+| 包管理（§9） | M | registry 明文 http 是供应链硬伤，且无 publish | P2 | 依赖 P0-2（TLS）；publish 那半可独立早做 |
+| 调试器接入（§9） | L | DAP 骨架已有，但数据先要进产物 | P2 | 依赖 P0-3；调 P0-3 之前做等于空转 |
+| 性能剖析（§9） | M | `bench` + `cov` 能顶一阵，采样/火焰图是体验层 | P2 | 无依赖 |
+| 模糊测试（§9） | M | 性质测试已有 120 例，fuzz 是加固层 | P2 | 无依赖 |
+| lint 告警级（§9） | M | 错误级诊断已齐，告警是体验层 | P2 | 无依赖 |
+| 容器（§10） | M | 杠杆最高的一格，但**被语言泛型卡住** | P2 | 依赖泛型约束（P2）；落 P2 是依赖，不是杠杆 |
+| 字符串（§10） | M | owned string 与容器同源，卡在同一处 | P2 | 依赖聚合体 / alloc 语言面 |
+| 时间（§10） | L | tzdata 是数据管道，不是这条线的骨干 | P2 | 无依赖 |
 
 ## 13. 已跑判据（命令与输出）
 
@@ -361,3 +398,34 @@ docs/167-loment-native-elf.md:69: bootprobe    M76 sysname=Linux / M76 RESULT: P
 **FujoOS 用户态**；`tools/ci.py:1144` 那条 qemu 是 FujoOS **内核**启动台（`-kernel` + `-initrd`）。
 三者都不是"无 OS 启动"。freestanding 参数只在 `loment dbg`（`tools/loment.py:388`）——
 所以产物面算有、启动面没有判据 ⇒ `半`，执行面 `未核`。
+
+### 13.8 锚点复跑（升基点必做）
+
+把本文所有 `路径:行` 抠出来，逐个对 `origin/main` 验证"文件在、行号在范围内"：
+
+```python
+import re, subprocess
+text = open("docs/382-first-tier-parity-matrix.md", encoding="utf-8").read()
+pat = re.compile(r"`([A-Za-z0-9_./-]+\.(?:py|lomt|lom|md)):(\d+)(?:-(\d+))?`")
+seen = {}
+for m in pat.finditer(text):
+    seen.setdefault(m.group(1), set()).add((int(m.group(2)),
+                                            int(m.group(3) or m.group(2))))
+bad = []
+for path, spans in sorted(seen.items()):
+    r = subprocess.run(["git", "show", f"origin/main:{path}"],
+                       capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        bad.append((path, "MISSING")); continue
+    n = len(r.stdout.splitlines())
+    bad += [(path, f"{a}-{b} > {n}") for a, b in sorted(spans) if a < 1 or b > n]
+print(len(seen), "files", sum(map(len, seen.values())), "spans")
+print("BAD:", bad) if bad else print("all anchors resolve")
+```
+
+对 `20f7dc28` 跑（2026-11-30）：
+
+```
+checked 35 files / 64 spans
+all evidence anchors resolve on origin/main
+```

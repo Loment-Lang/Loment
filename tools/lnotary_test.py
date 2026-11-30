@@ -449,6 +449,11 @@ class LNotaryTest(unittest.TestCase):
         t["schema"] = 1
         cases.append(("schema", clone(doc), t))
         t = clone(table)
+        # schema 3 的前一代：`schema` 的门在两边各有一份（Python 的 `SCHEMA` 与
+        # `.lomt` 的 `ju32(...) != 3`），这一格钉住"改了一边没改另一边"。
+        t["schema"] = 2
+        cases.append(("schema-old", clone(doc), t))
+        t = clone(table)
         t["counts"]["sites"] += 1
         cases.append(("counts", clone(doc), t))
 

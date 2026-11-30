@@ -3,9 +3,9 @@
   "assumption_count": 5,
   "independent_lineages": 0,
   "oracle_lines": null,
-  "reference_lines": 18958,
+  "reference_lines": 19044,
   "replay_minutes": null,
-  "seed_bytes": 7501283,
+  "seed_bytes": 7510820,
   "seed_input_cap": 8388608,
   "spec_lines": 347,
   "verifier_lines": 883
@@ -22,7 +22,7 @@
     "entry": "tools/lomentc.py",
     "independent": false,
     "name": "reference-python",
-    "sha256": "67af59b2910649be7cea97320f7ca38be53fd109e0558d3c52e4ae3ebd6edbba"
+    "sha256": "b01a335bb644bfa56a87f2478dde8d8fb40e5fd233388ce3d05771b15868727d"
    },
    {
     "entry": "loment/selfhost/driver.lomt",
@@ -34,7 +34,7 @@
     "entry": "loment/tools/lomelf.lomt",
     "independent": false,
     "name": "native-lomelf",
-    "sha256": "1af166c16f5178787e1e3c7ff70a4c6aa6784a1fc113a131243a6cb3393b400c"
+    "sha256": "e2ff774ac4bc6c25fe1d6325e999a8e7c7087a5f1f56a5b454f3b84c210f521c"
    },
    {
     "entry": "tools/loment_interp.py",
@@ -70,8 +70,8 @@
     },
     {
      "path": "loment/tools/lomelf.lomt",
-     "sha256": "1af166c16f5178787e1e3c7ff70a4c6aa6784a1fc113a131243a6cb3393b400c",
-     "size": 408619
+     "sha256": "e2ff774ac4bc6c25fe1d6325e999a8e7c7087a5f1f56a5b454f3b84c210f521c",
+     "size": 409161
     },
     {
      "path": "loment/tools/win_shim_data.lomt",
@@ -79,7 +79,7 @@
      "size": 73751
     }
    ],
-   "sha256": "05f8e8a050913a8e89cf71824a94ed99404da7238b041f943d4c48c2832e6aa9"
+   "sha256": "f2368a22640ecb3e2042f10cc023ef48492895ab6e8673a0aa717dc9593a8b1d"
   },
   "reference_closure": {
    "files": [
@@ -120,8 +120,8 @@
     },
     {
      "path": "tools/loment_release.py",
-     "sha256": "2aed919b61f1ce9ef57d68a4fc2cf3c92c933e02c51bac575bec08a8761b8f2a",
-     "size": 39039
+     "sha256": "fc47eda08f680ef78c035aabcd016bdf56f13dd01c73088f812647b7ecccd729",
+     "size": 39185
     },
     {
      "path": "tools/loment_seed.py",
@@ -130,8 +130,8 @@
     },
     {
      "path": "tools/lomentc.py",
-     "sha256": "67af59b2910649be7cea97320f7ca38be53fd109e0558d3c52e4ae3ebd6edbba",
-     "size": 942141
+     "sha256": "b01a335bb644bfa56a87f2478dde8d8fb40e5fd233388ce3d05771b15868727d",
+     "size": 944659
     },
     {
      "path": "tools/lomt_from.py",
@@ -154,7 +154,7 @@
      "size": 160098
     }
    ],
-   "sha256": "e4a69b78e5dfe036176d5ef71270206c8bf88e1dbcfffc79fe668dbec3cbb320"
+   "sha256": "9b61b9a3f585dfc9116ae263e15d46a31caa6b0410c025dfdab279f5c0914d65"
   },
   "seed_env": {
    "host": "windows",
@@ -190,8 +190,8 @@
     },
     {
      "path": "loment/selfhost/codegen.lomt",
-     "sha256": "4979f8de9621d9246ebac3ed05042bc7a924061f84f1cf089f3b8050a52ccf52",
-     "size": 634761
+     "sha256": "0b6ac30f9c0319fd6d4037e9cd89d554f0ca3fc89c662a45c0c3250fec45736e",
+     "size": 637752
     },
     {
      "path": "loment/selfhost/comefor.lomt",
@@ -224,7 +224,7 @@
      "size": 36014
     }
    ],
-   "sha256": "ccf11ab3d6387630a208a1d0b370450dba4ecf60864a422ec60a1e9d3d6c77ae"
+   "sha256": "8dfa2a120f29c9a9b7e6035f07423cf91ee64b82fb751686c1be5127c6e47c05"
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
@@ -235,18 +235,18 @@
   "genesis": {
    "mode": "100755",
    "name": "lomelf-linux-x64.elf",
-   "sha256": "2a091b8e726bb4ae96af6d815ae6e226f678f8c4fe4f21db4c7316b9a9dae19a",
-   "size": 339176
+   "sha256": "f6614e7fe658edf82635fa86ede486800afd723d836da83f8ec7a2f2de109a04",
+   "size": 339336
   },
   "mirror_ir": {
-   "sha256": "ee6af249496299fe0f37464f50c7e16534744066eced0b1405ab6ce86d4c298a",
-   "size": 1784844
+   "sha256": "59d0d7a10233ce64d341bd9182076ec2343ba024efa31c1e9ab03e0c3173b5aa",
+   "size": 1786183
   },
   "provenance_format": 2,
   "seed": {
    "path": "loment/build/selfhost_driver.ll",
-   "sha256": "b439ec092de8affdfd67a4d6f46793314a483dc74ff013f38d85192291dd5456",
-   "size": 7501283
+   "sha256": "a42282be7765bfa19ca8bca3cc7c734f72d63ea555e0df8713428f341bf3bb70",
+   "size": 7510820
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",

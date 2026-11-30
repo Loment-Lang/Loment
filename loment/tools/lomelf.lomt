@@ -9157,6 +9157,15 @@ fn run(mem: ptr) -> u32 {
     }
     write_all(ofd as u64, ob, total as u64);
     syscall4(3, ofd as u64, 0, 0);
+    // #2129: 与参考实现同口径 —— 写完后 chmod 0755（tools/lomelf.py: os.chmod(out, 0o755)）。
+    // 启动器 `loment build` 会补这一步，所以只有**直接**调用 loment-lomelf 的调用方
+    // （脚本、测试、LSP 构建路径）会拿到 0644 的不可执行产物。PE 没有 mode 位，跳过。
+    if pe == 0 {
+        let cm: i64 = syscall4(90, ptr_add(pbuf, pout) as u64, 493, 0);
+        if cm < 0 {
+            return failc("cannot chmod the output file: ", ptr_add(pbuf, pout));
+        }
+    }
     if load32(hot_sc(mb), HS_META) == 1 {
         let mfd: i64 = open_wo(ptr_add(mem, M_HOTPATH));
         if mfd < 0 {

@@ -380,7 +380,25 @@ fn parse_expr(src: ptr, t: ptr, i: u32, out: ptr, o: u32, minp: u32) -> u64 {
     let go: u32 = 1;
     while go == 1 {
         let c: u32 = op_code(src, t, i);
-        if c == 0 || op_prec(c) < minp {
+        // `as` 在**一元之后、二元之前**消费（#2116）。参考实现把它放在 `_parse_expr`
+        // 这一格，不在 `parse_postfix`；放错这格 `*r as u64` 就成了 `*(r as u64)` ——
+        // cast 的右值被拿去解引用、借用的结果被拿去 cast，报出两条假错。
+        // 优先级 11：高于二元乘除（10）、低于一元；与 `lomentc.PRECEDENCE["as"]` 同数，
+        // 所以 `x as u64 * 2` 是 `(x as u64) * 2`，`2 * x as u64` 是 `2 * (x as u64)`。
+        if tok_is(src, t, i, "as") {
+            if 11 < minp {
+                go = 0;
+            } else {
+                o = puts(out, o, "(cast ");
+                let rct: u64 = put_type(src, t, i + 1, out, o);
+                i = unpk_i(rct);
+                o = puts(out, unpk_o(rct), ")");
+                // 消费之后仍接后缀：`.f` / `[i]` / `?` 照旧比 `as` 结合得紧
+                let rsf: u64 = parse_suffix(src, t, i, out, o);
+                i = unpk_i(rsf);
+                o = unpk_o(rsf);
+            }
+        } else if c == 0 || op_prec(c) < minp {
             go = 0;
         } else {
             let np: u32 = op_prec(c) + 1;
@@ -534,7 +552,20 @@ fn parse_atom(src: ptr, t: ptr, i: u32, out: ptr, o: u32) -> u64 {
         o = puts(out, o, ")");
         i = i + 1;
     }
-    // 后缀: .field / [idx] / ? / as T  —— 以独立分组追加在基表达式之后
+    // 枚举构造 / 路径分支后面**不接**后缀（参考实现同口径，`go` 就是那个开关）
+    if go == 0 {
+        return pack(i, o);
+    }
+    // 后缀: .field / [idx] / ? —— `as` **不在这里**（#2116），归 `parse_expr`
+    return parse_suffix(src, t, i, out, o);
+}
+
+/// 原子之上的后缀链：`.field` / `.m(args)` / `[idx]` / `?`。
+///
+/// `as` **不在里面**：它比一元松、比二元紧，参考实现把它放在 `_parse_expr`
+/// 那一格（#2116）。放在这里就会把 `*r as u64` 读成 `*(r as u64)`。
+fn parse_suffix(src: ptr, t: ptr, i: u32, out: ptr, o: u32) -> u64 {
+    let go: u32 = 1;
     while go == 1 {
         if tok_is(src, t, i, ".") && tok_kind(t, i + 1) == 0 && !tok_is(src, t, i + 1, ".") {
             // 字段访问 `x.f` / 方法调用 `x.m(args)`
@@ -569,11 +600,6 @@ fn parse_atom(src: ptr, t: ptr, i: u32, out: ptr, o: u32) -> u64 {
         } else if tok_is(src, t, i, "?") {
             o = puts(out, o, "(try)");
             i = i + 1;
-        } else if tok_is(src, t, i, "as") {
-            o = puts(out, o, "(cast ");
-            let rct: u64 = put_type(src, t, i + 1, out, o);
-            i = unpk_i(rct);
-            o = puts(out, unpk_o(rct), ")");
         } else {
             go = 0;
         }

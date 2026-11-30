@@ -519,6 +519,51 @@ def test_m80_loment_parser_ast_dump():
               f"助手侧缺口 {len(PARSE_HELPER_GAPS)} 个 (两道棘轮都只许变短)")
 
 
+#: `#2116` 探针：`*r as u64` 必须读成 `(*r) as u64`。**语料里一个都没有** ——
+#: 上面那 107 个可对照文件里 `*x as T` / `-x as T` 形态出现 **0** 次，所以那条
+#: 语料判据对这条优先级规则是完全盲的：只修参考侧、忘修自举侧，它照样是绿的。
+_CAST_PREC_SRC = """module castprec
+choose runtime
+
+fn f() -> u32 {
+    let x: u32 = 5;
+    let r: &u32 = &x;
+    let y: u64 = *r as u64;
+    let z: u64 = x as u64 * 2;
+    return 0;
+}
+"""
+
+
+@test
+def test_m80_deref_cast_precedence_2116():
+    """`*r as u64` 两侧都读成 `(*r) as u64`（#2116）。
+
+    参考实现曾把 `as` 吸进 `parse_postfix`，于是 `*r as u64` 成了 `*(r as u64)`：
+    cast 的右值被拿去解引用、借用的结果被拿去 cast，报出两条假错（自举侧的 checker
+    按 token 区间判 `as` 在最外层，与 Rust 一致）。修的时候**两边必须一起修** ——
+    只修参考侧，自举 `parse_atom` 的后缀链照样把 `as` 吞进去，两套实现从此在这个
+    输入上分岔，而语料里没有这种写法，所以「逐字节一致」那条判据看不见。这条就是
+    那个盲点的判据：谁把 `as` 挪回后缀链，谁就红。
+
+    `x as u64 * 2` 一起放在样本里，是为了钉住另一半 —— `as`（11）比二元乘（10）紧，
+    但不是一元：只把 `as` 提到最松会让这一行变成 `x as (u64 * 2)`。
+    """
+    if not _clang():
+        print("      SKIP: 无 clang")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        f = Path(td) / "castprec.lomt"
+        f.write_text(_CAST_PREC_SRC, encoding="utf-8", newline="\n")
+        exe = _build_parser(td)
+        got = subprocess.run([shutil.which(str(exe)) or str(exe), str(f)],
+                             capture_output=True, text=True, shell=False).stdout.strip()
+        want = _py_dump(f)
+    assert got == want, (
+        "`as` 的优先级两侧不一致（应当都是 `(*r) as u64`）:"
+        f"\n  Loment {got}\n  Python {want}")
+
+
 CHECKER = ROOT / "loment" / "selfhost" / "checker.lomt"
 NEG = ROOT / "loment" / "selfhost" / "neg"
 CHECKER_DRIVER = """#include <stdio.h>

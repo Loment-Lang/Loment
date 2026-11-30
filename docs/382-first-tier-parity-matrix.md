@@ -2,7 +2,7 @@
 
 > 状态: **主矩阵合齐**（2026-11-29）：§2–§7 语言侧 15 行已核；§8 平台 6 行；§9 工具链并入
 > `docs/384` 的 13 行；§10 标准库并入 `docs/383` 的 12 行；§12 出 P0 认领单 5 条。
-> 基点: `origin/main` `20f7dc28`（#2154 把 `379-trust-quorum` 改名 `381`）。分支 `dept/ideas`。
+> 基点: `origin/main` `a4600046`（#2151 自举链接器 chmod 0755；上一档 `20f7dc28` = #2154 把 `379-trust-quorum` 改名 `381`）。分支 `dept/ideas`。
 > 每次升基点，§13 的 64 个 `文件:行` 锚点必须对**新基点**复跑（脚本见 §13.8）。
 > 上游: `docs/379`（银行收银系统标尺的五层缺口）· `docs/158`（冻结面）· `docs/210`（GC/arena）·
 > `docs/241`（internet）· `docs/245`（线程）· `docs/173`（FFI）· `docs/348`（函数指针与闭包）·
@@ -23,7 +23,7 @@
 
 四条规则：
 
-1. **1-based 行号，相对仓根，且对 `origin/main` `20f7dc28` 成立。** 本仓检出常态落后，
+1. **1-based 行号，相对仓根，且对 `origin/main` `a4600046` 成立。** 本仓检出常态落后，
    行号会漂；漂了就重核，不许沿用旧行号。实例：`docs/379` 写的 `tools/lomentc.py:1011`
    指 `alloc` 的 64 KiB arena，在今天已经是 `@__loment_free` 的中间 —— arena 在 `:1097`。
    这不是谁写错了，是**行号必须跟着基点重核**。
@@ -221,9 +221,9 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 
 | 编号 | P0 行 | 归属 | PR | 判据 | 依赖 | 状态 |
 |---|---|---|---|---|---|---|
-| P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | **#2158**（`feat/p0-dns-resolver`） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **判据绿**（`0/1` 红 → `1/1` 绿）；待 rebase 到 `20f7dc28` 后合并 |
+| P0-1 | DNS resolver + 退避重试（`dns_resolve_at` + `std/netretry` 纯函数退避表） | 标准库主管 | **#2158**（`feat/p0-dns-resolver`） | `loment_internet_test::test_dns_resolver_and_retry`：本机假 resolver 返回 A/NXDOMAIN；首包丢弃 → 重试 2 次成功；退避表逐项相等；不依赖外网 | 无 | **判据绿**（`#2158` 14 pass / 0 fail，`mergeState=CLEAN`）；已 rebase 到 `a4600046`，待合并 |
 | P0-2 | TLS 真实服务器互通（RSA/ECDSA 证书链 + SNI + ALPN + 主机名校验） | 标准库主管 | 无 | 对 RSA/ECDSA 证书的真 HTTPS 站握手并取回 200；主机名不匹配必须拒 | P0-1 | 只登记 |
-| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | **#2157**（`feat/p0-dwarf-lomelf`） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **未完成**：参考实现绿，发货镜像仍零调试节（`test_debug_ir_links_the_same_through_the_mirror` `20880B vs 21624B`） |
+| P0-3 | DWARF 进 `loment-lomelf`（ELF 侧先通） | 工具链主管 | **#2157**（`feat/p0-dwarf-lomelf`） | 同一份 `--debug` IR 经 lomelf 出 ELF：`llvm-objdump -h` 有 `.debug_line`/`.debug_info`，`-d -l` 把地址映回 `.lomt:行`；双实现逐字节相同 | 无 | **实现与镜像判据绿**（`loment_elf_test` 94/94；双实现 `21624B` 逐字节相同）；**PR 集成红待修**（genesis/trust/caps/预算——selfhost 改动未重生成记录，非镜像判据） |
 | P0-4 | 原子操作面：CAS / xchg / fence 内建 | 语言线（LMS·LVM·LNotary 群） | — | 用 CAS 写的无锁栈编译通过，2 线程 × 100k 后计数 = 200000 | 内建表（`:60`）+ lowering + 自举侧同步 | 只登记，不派工 |
 | P0-5 | 并发原语：线程 + 自动回收 | 运行时线（LMS·LVM·LNotary 群） | — | 同一份 `gc_auto` 程序，单线程版与 `thread_spawn` 版固定轮数后堆占用相同，且 join 点后回收真的发生 | safepoint 协议（`docs/245:287`） | 只登记，不派工 |
 
@@ -231,7 +231,7 @@ IPv4 字面量，`docs/236:8`）· 第三方生态规模（13 个随包包、332
 
 - P0-1：不发它，"能联网"只等于"能连 IPv4 字面量"——0.1.6 的"网络可用"就是假话。
 - P0-2：模块对外叫 TLS，文件头自己写"不与真实服务器互通"；不发它，"能接真实世界"是假话。
-- P0-3：安装包编出来的程序零调试节；不发它，VS Code F5 调 `.lomt` 这个卖点没有事实基础。
+- P0-3：P0-3 之前，安装包编出来的程序零调试节；不发它，VS Code F5 调 `.lomt` 这个卖点没有事实基础。
 - P0-4：0.1.6 把线程当卖点；缺 CAS，引用计数 / once / 无锁队列一条都写不出来。
 - P0-5：`gc_auto` + 线程只增不减；不发它，"多线程可长跑"是假话。
 
@@ -423,7 +423,7 @@ print(len(seen), "files", sum(map(len, seen.values())), "spans")
 print("BAD:", bad) if bad else print("all anchors resolve")
 ```
 
-对 `20f7dc28` 跑（2026-11-30）：
+对 `a4600046` 跑（2026-11-30）：
 
 ```
 checked 35 files / 64 spans

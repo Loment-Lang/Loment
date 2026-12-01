@@ -243,6 +243,9 @@ STATIC_CHECKS = ("lomc_test", "lom_audit", "lomentc_test", "lspe_test", "potato_
                  # 运行收据（`docs/384`）：事件流折成哈希链，零 import 验证器 + 第三方重放。
                  # 改事件 / 改 fault 码 / 删事件 / 换产物 四种都红；关掉 journal 行为不变。
                  "lvm_receipt_test",
+                 # hw_cap 第二实现（`docs/384` S2）：句柄不是数、无地址代数，
+                 # 与 sw_cap 逐事件同答（孪生判据在 `lvm_twin_test`）。
+                 "lvm_hw_test",
                  # LVM 的性能护栏（`docs/226` §2.2）：绝对天花板 + 只判符号，外加"账上真有这张表"。
                  # ⚠ 挂在独占那一片之外：它跑 T0 的重的那份（~7s），但**不写仓库共享位置**。
                  "lvm_perf_test",
@@ -563,6 +566,8 @@ SHARD_COST = {
     "lvm_dismemory_test": 5.0, # 2026-11-21：本机（纯进程内 + 五份手写 IR；K/L 再加几次重排与重跑）
     # 2026-11-30：纯进程内 + 两个子进程（零 import / 空目录重放），本机实测 ~1.5s。
     "lvm_receipt_test": 10.0,
+    # 2026-11-30：纯进程内 + 一个子进程（零 import），本机实测 ~0.6s。
+    "lvm_hw_test": 5.0,
     "lvm_mirror_t2_test": 60.0,
     "potato_cross": 0.0,
     "potato_test": 9.5,

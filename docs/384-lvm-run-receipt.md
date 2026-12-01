@@ -197,6 +197,12 @@ $ loment receipt verify full.rct --ir prog.ll
 共享的只有**格式**（canonical JSON + sha256），而格式的共用靠"两边各自编码、字节相同"
 来证，不靠 import。
 
+**S2 实现后要点名的那一层**：两台机器都往 `lvm_receipt.Journal` 里写事件、都用
+`canonical` / `sha256` 落盘。这是**量具**——观察面 O 的编码，不含内存模型、能力检查
+或故障判定；把它也各写一份，只会让"逐事件同答"退化成"两种编码碰巧兼容"，反而更弱。
+判据 E 把 `lvm_receipt` 也一起挡住，证明 `lvm_hw` 只依赖它的**鸭子类型接口**，
+不依赖它的任何实现。若用户判定"格式也算共享实现"，S3 就把编码器也拆成两份。
+
 ### 5.2 guest 可见状态里不许出现地址代数
 
 沿用 `docs/373` / `docs/377`：`hw_cap` 的指针是**胖指针/槽表**
@@ -213,10 +219,34 @@ $ loment receipt verify full.rct --ir prog.ll
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **S1** ✅ | 事件流 + 哈希链 + 零 import 验证器 + 第三方重放 | `lvm_receipt_test` 10/10 |
-| **S2** | `tools/lvm_hw.py`：独立的胖指针/槽表基质，产出同一份事件流 | 合法语料上 `hw_cap` 与 `sw_cap` **逐事件同**；故障同码同站点 |
-| **S3** | 判据 `L`：`hw_cap` 降级必红（少一条检查 / 换站点 / 不停）+ 跑崩 → 收据 → 他机重放的 demo | 三条必红都有对应用例；demo 用 `loment run --receipt` / `loment receipt verify` |
+| **S1** ✅ | 事件流 + 哈希链 + 零 import 验证器 + 第三方重放 | `lvm_receipt_test` 15/15 |
+| **S2** ◐ | `tools/lvm_hw.py`：独立的最小基质（不 import `lvm`），已落 `alloca`/`load`/`store`/`add`/`sub`/`icmp`/`br`/`ret`，句柄 = `(slot, gen)` | 合法 + 空指针故障上 `hw_cap` 与 `sw_cap` **逐事件同**（`lvm_twin_test::test_hw_cap_matches_reference_event_by_event`）；`lvm_hw_test` 6/6 |
+| **S3** | 完整形状：GEP 路径、聚合、`brk`/`call`、退休跨函数、以及 `hw_cap` 降级必红的常驻判据 | 语料全集逐事件同；降级（少一条检查/换站点/不停）都有常驻用例 |
 | **S4** | CLI 收口 + 文档对账（`docs/371` 价格表、条数、`docs/375` 的 `lvm_addrless_test`、`docs/377` 状态行） | `loment_docs_test` 绿；`lvm` 套件全绿 |
+
+### 6.1 S2 的 checkpoint（已落，2026-11-30）
+
+**第一个可执行形状**：`tools/lvm_hw.py` 是一台独立的机器 —— 自己读 IR 子集、
+自己的对象表与句柄、自己的故障路径；**不 import** `lvm` / `lomelf` / `lvm_receipt`
+（判据 E 在子进程里把三者都挡住，它照样跑）。两份夹具（合法 + 空指针故障）
+在 `sw_cap` 与 `hw_cap` 上给出**逐字节相同的事件流**：
+
+```
+legal : alloca add store load icmp br ret + exit   rc 0 / 0
+null  : load + F03（同一站点）                       rc 103 / 103
+```
+
+**篡改必红的实跑记录**（把 `_live` 里的 F03 检查改成"静默返回一颗新槽"）：
+
+```
+python tools/lvm_hw_test.py      -> 5/6 红：test_b_null_is_f03（rc=0，本该 103）
+python tools/lvm_twin_test.py    -> 16/17 红：test_hw_cap_matches_reference_event_by_event
+                                    AssertionError: ('null', 103, 0)
+还原后：6/6、17/17。
+```
+
+即：**降级（吞掉一条故障检查）会被孪生判据按"事件流不同"抓住**，不是靠
+`rc + stdout` 碰巧不同。
 
 ---
 
@@ -226,7 +256,9 @@ $ loment receipt verify full.rct --ir prog.ll
    链、外哈希全部重算，得到一份自洽的新收据。抓它要靠**封印/公证人**把 `sum`
    锚到产物之外（`docs/370` 的 lawspace 绑的是产物字节；收据锚定是 S3 的活）。
    今天的主张只有一句：**没有重封的篡改一律红**。
-2. **不主张 `hw_cap` 已经存在。** 今天 0 行运行期；本文的 §5 是 S2 的规格。
+2. **不主张 `hw_cap` 已完整。** S2 只落了最小闭环（单函数、8 条指令、无 GEP / 聚合 /
+   `brk` / `call`）；完整形状是 S3。**也不主张它等于真硅**：它是模拟器里的第二实现，
+   `W6.cheri_silicon` 仍是假设 —— 封印里 `hw_cap` 在本机仍然**降级**。
 3. **不主张 t2 / t3 有收据。** 带 journal 的 `run_ir` 对这两档点名拒；
    它们的事件语义还没定义。
 4. **不主张跨实现 dismemory 快照。** 与 `docs/375` §2.5 同一条边界。

@@ -616,8 +616,9 @@ def _check_lawspace(doc: dict, side: dict, potato_sha: str, potato_size: int,
 
 def _check_sites(table: dict) -> None:
     schema = table.get("schema")
-    if schema not in (1, 2, 3):
-        raise Reject("L0Safe: site table schema is not 1/2/3")
+    # `docs/385`：接受范围 {2,3}。schema 1 没有 `edge`，V3 的 fault 对账无从做起。
+    if schema not in (2, 3):
+        raise Reject("L0Safe: site table schema is not 2/3")
     sites = table.get("sites")
     if not isinstance(sites, list):
         raise Reject("L0Safe: site table has no sites list")
@@ -640,6 +641,9 @@ def _check_sites(table: dict) -> None:
             proven += 1
             if s.get("rule") not in SITE_RULES:
                 raise Reject("L0Safe: proven site has no rule")
+            # `docs/385` G2：R4 与 `gc` 是 schema 3 的字段，schema 2 自称带它们就是谎。
+            if schema == 2 and (s.get("rule") == "R4" or "gc" in s):
+                raise Reject("L0Safe: schema 2 site claims schema 3 fields")
             if schema >= 2 and ("edge" in s or "fault" in s):
                 raise Reject("L0Safe: proven site has an edge/fault")
         elif s["grade"] == "checked":
@@ -664,6 +668,16 @@ def _check_sites(table: dict) -> None:
             "checked": checked, "unsafe": unsafe}
     if not isinstance(counts, dict) or any(counts.get(k) != v for k, v in want.items()):
         raise Reject("L0Safe: site counts do not match")
+    # `docs/385` G2 尾巴 / G3：`gc_sites` 属于 schema 3；schema 3 有 R4 就必须带它，
+    # 否则两账交叉空跑。
+    r4_alloc = {tuple(s["gc"]["alloc_at"][k] for k in ("fn", "blk", "idx"))
+                for s in sites
+                if s.get("rule") == "R4" and isinstance(s.get("gc"), dict)
+                and isinstance(s["gc"].get("alloc_at"), dict)}
+    if schema == 2 and "gc_sites" in table:
+        raise Reject("L0Safe: schema 2 site table carries gc_sites")
+    if schema == 3 and "gc_sites" not in table and r4_alloc:
+        raise Reject("L0Safe: schema 3 has R4 sites but no gc_sites")
     body = {k: v for k, v in table.items() if k != "seal"}
     if table.get("seal") != _sha(_canon(body)):
         raise Reject("L0Safe: site table seal mismatch")

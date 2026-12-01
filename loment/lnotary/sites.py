@@ -20,7 +20,10 @@ import json
 
 from .verify import Error
 
-SCHEMA = 3
+SCHEMA_MIN = 2
+SCHEMA_MAX = 3
+#: 向后兼容的别名：最新一代（`docs/385` 起接受范围是 `SCHEMA_MIN..SCHEMA_MAX`）。
+SCHEMA = SCHEMA_MAX
 OPS = frozenset({"load", "store", "atomicrmw"})
 GRADES = frozenset({"proven", "checked", "unsafe"})
 RULES = frozenset({"R1", "R2", "R3", "R4"})
@@ -50,8 +53,17 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
     if not isinstance(table, dict):
         _err(out, "LNT-SITES", f"站点表必须是对象，得到 {type(table).__name__}")
         return out
-    if table.get("schema") != SCHEMA:
-        _err(out, "LNT-SITES", f"站点表 schema 必须是 {SCHEMA}，得到 {table.get('schema')!r}")
+    schema = table.get("schema")
+    if isinstance(schema, bool) or not isinstance(schema, int) \
+            or not (SCHEMA_MIN <= schema <= SCHEMA_MAX):
+        if schema == 1:
+            _err(out, "LNT-SCHEMA",
+                 "站点表 schema 1 拒收：它的 checked 站点只有 fault、没有 edge，"
+                 "读不出坏块出口，V3 的 fault 对账无从做起（docs/363 §4 / docs/385）")
+        else:
+            _err(out, "LNT-SCHEMA",
+                 f"站点表 schema 必须在 {SCHEMA_MIN}..{SCHEMA_MAX}，得到 {schema!r}")
+        return out
     src = table.get("source")
     if not isinstance(src, dict):
         _err(out, "LNT-SITES", "站点表缺少 source {sha256, bytes}")
@@ -84,6 +96,10 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
         if key in seen:
             _err(out, "LNT-SITES", f"站点 {key} 出现了两次")
         seen.add(key)
+        # G2（`docs/385`）：schema 2 这一代没有 `gc` / R4。带了就是对自己的格式撒谎。
+        if schema == SCHEMA_MIN and "gc" in s:
+            _err(out, "LNT-SCHEMA",
+                 f"{key} 自称 schema {SCHEMA_MIN}，却带了 schema {SCHEMA_MAX} 的 gc 块")
         if s.get("op") not in OPS:
             _err(out, "LNT-SITES", f"{key} 的 op 是 {s.get('op')!r}（只有 {sorted(OPS)}）")
         if s.get("grade") not in GRADES:
@@ -96,6 +112,9 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
             if "edge" in s or "fault" in s:
                 _err(out, "LNT-SITES", f"{key} 是 proven，不该有 edge/fault（没有检查边）")
             if s.get("rule") == "R4":
+                if schema == SCHEMA_MIN:
+                    _err(out, "LNT-SCHEMA",
+                         f"{key} 自称 schema {SCHEMA_MIN}，却引用了 schema {SCHEMA_MAX} 才有的规则 R4")
                 g = s.get("gc")
                 if not isinstance(g, dict) or g.get("tier") not in GC_TIERS \
                         or g.get("free") is not False:
@@ -149,6 +168,15 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
             if counts.get(k) != v:
                 _err(out, "LNT-SITES", f"counts.{k} 是 {counts.get(k)!r}，应为 {v}")
     gs = table.get("gc_sites")
+    # G2 尾巴 + G3（`docs/385`）：`gc_sites` 是 schema 3 的字段；schema 3 只要有 R4，
+    # 就必须带它 —— 否则 `verify_gc_cross` 会静默空跑，两账交叉变成装饰。
+    if schema == SCHEMA_MIN and gs is not None:
+        _err(out, "LNT-SCHEMA",
+             f"站点表自称 schema {SCHEMA_MIN}，却带了 schema {SCHEMA_MAX} 才有的 gc_sites")
+    elif schema == SCHEMA_MAX and gs is None and r4_alloc:
+        _err(out, "LNT-SCHEMA",
+             f"站点表有 {len(r4_alloc)} 个 R4 分配点，却没有 gc_sites —— "
+             "两账交叉没有可对的数")
     if gs is not None:
         if not isinstance(gs, dict) or any(
                 not isinstance(v, int) or isinstance(v, bool) or v < 0

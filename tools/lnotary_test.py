@@ -457,10 +457,16 @@ class LNotaryTest(unittest.TestCase):
         t["schema"] = 1
         cases.append(("schema", clone(doc), t))
         t = clone(table)
-        # schema 3 的前一代：`schema` 的门在两边各有一份（Python 的 `SCHEMA` 与
-        # `.lomt` 的 `ju32(...) != 3`），这一格钉住"改了一边没改另一边"。
+        # `docs/385`：接受范围是 {2,3}。降代必须**重算封印** —— 否则拒的理由是
+        # `LNT-SEAL` 而不是格式，这一格就测不到范围（原生不重算封印，会分叉）。
         t["schema"] = 2
+        from lnotary import sites as _sites
+        t["seal"] = _sites.sha256_hex(
+            _sites.canonical_bytes({k: v for k, v in t.items() if k != "seal"}))
         cases.append(("schema-old", clone(doc), t))
+        t = clone(table)
+        t["schema"] = 4
+        cases.append(("schema-future", clone(doc), t))
         t = clone(table)
         t["counts"]["sites"] += 1
         cases.append(("counts", clone(doc), t))
@@ -881,6 +887,103 @@ class LNotaryTest(unittest.TestCase):
         self.assertEqual([s for s in table["sites"] if s.get("rule") == "R4"], [])
         self.assertEqual(doc["gc_ladder"]["l2"], 0, doc["gc_ladder"])
         self.assertEqual(sites.verify_gc_cross(table, doc), [])
+
+    # ---- 385 · schema 接受范围（docs/385） -----------------------------------
+    #
+    # 三个实现（Python 公证人 / 原生公证人 / 信任内核）曾经各认一个范围：
+    # main 上 `== 2`、#2153 合入后 `== 3`、内核 `(1,2,3)`。同一张表在公证人
+    # 与商团那里判决相反。下面的 SR1–SR6 钉住"范围"本身，SR4/SR5 兼作
+    # NotaryCTF 的两只作弊编译器（造假版本号 / 删掉交叉用的尾字段）。
+    # 封印重算用上面那条就地版 `_reseal`，反例才会红在该红的那条规则上。
+
+    # SR1 · schema 2（V3 第一半的形状）仍被接受
+    def test_schema_two_is_still_accepted(self) -> None:
+        from lnotary import sites
+
+        table = json.loads(json.dumps(self._site_table()))
+        table["schema"] = 2
+        self._reseal(table)
+        self.assertEqual(sites.verify_sites(table), [])
+
+    # SR2 · schema 3 被接受（回归钉；#2153 之前它是红的）
+    def test_schema_three_is_accepted(self) -> None:
+        from lnotary import sites
+
+        table = self._site_table()
+        self.assertEqual(table["schema"], 3)
+        self.assertEqual(sites.verify_sites(table), [])
+
+    # SR3 · schema 1 拒，且理由点名 edge（不是"版本不对"了事）
+    def test_schema_one_is_rejected_with_a_reason(self) -> None:
+        from lnotary import sites
+
+        table = json.loads(json.dumps(self._site_table()))
+        table["schema"] = 1
+        self._reseal(table)
+        errs = sites.verify_sites(table)
+        self.assertTrue(any(e.code == "LNT-SCHEMA" for e in errs), errs)
+        msg = " ".join(e.message for e in errs if e.code == "LNT-SCHEMA")
+        self.assertIn("edge", msg)
+        self.assertIn("fault", msg)
+
+    # SR4 · NotaryCTF #1「generation liar」：自称 schema 2，却带 schema 3 的 gc 块。
+    # 以前两个公证人都放行 —— 它们只看站点自身形状，不看字段属于哪一代格式。
+    def test_notaryctf_generation_liar_is_caught(self) -> None:
+        from lnotary import sites
+
+        table, _ = self._table_for(self._R4_SRC, "liar")
+        self.assertTrue(any(s.get("gc") for s in table["sites"]), table["sites"])
+        table["schema"] = 2
+        table.pop("gc_sites", None)          # 只留 gc：把"老格式"演到底
+        self._reseal(table)
+        errs = sites.verify_sites(table)
+        self.assertTrue(any(e.code == "LNT-SCHEMA" for e in errs), errs)
+
+    # SR5 · NotaryCTF #2「account dropper」：schema 3 有 R4，却删掉 gc_sites，
+    # 让两账交叉静默空跑。以前 verify_gc_cross 见不到 gc_sites 就直接返回 []。
+    def test_notaryctf_account_dropper_is_caught(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._R4_SRC, "drop")
+        table.pop("gc_sites", None)
+        self._reseal(table)
+        # 原来为什么漏：交叉对它是空跑（下面这一行就是旧行为的证据）
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+        errs = sites.verify_sites(table)
+        self.assertTrue(any(e.code == "LNT-SCHEMA" for e in errs), errs)
+
+    # SR6 · 原生公证人与 Python 对同一批 5 张表判决逐条一致
+    def test_native_schema_range_matches_python(self) -> None:
+        exe = self._native_exe()
+        table3, doc = self._table_for(self._R4_SRC, "parity")
+        table2, doc2 = self._table_for(self._SITES_SRC, "parity2")
+        two = json.loads(json.dumps(table2))
+        two["schema"] = 2
+        self._reseal(two)
+        old = json.loads(json.dumps(table2))
+        old["schema"] = 1
+        self._reseal(old)
+        future = json.loads(json.dumps(table2))
+        future["schema"] = 4
+        self._reseal(future)
+        liar = json.loads(json.dumps(table3))
+        liar["schema"] = 2
+        liar.pop("gc_sites", None)
+        self._reseal(liar)
+        batch = [("schema-2", two, doc2),
+                 ("schema-3", table3, doc),
+                 ("schema-1", old, doc2),
+                 ("schema-4", future, doc2),
+                 ("schema-2-with-gc", liar, doc)]
+        for name, t, d in batch:
+            pp = self.tmp / f"sr6-{name}.potato.json"
+            pp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+            tp = self.tmp / f"sr6-{name}.sites.json"
+            tp.write_text(json.dumps(t, ensure_ascii=False), encoding="utf-8")
+            r = subprocess.run([str(exe), str(pp), "--sites", str(tp)],
+                               capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode == 0, self._py_ok(d, t),
+                             f"{name}: rc={r.returncode} out={r.stdout!r} err={r.stderr!r}")
 
 #: `loment_tools_test::test_every_criterion_is_registered` 要看见它们；
 #: `unittest` 的 loader 不经过 `TESTS`，所以两条路各留一份名字。

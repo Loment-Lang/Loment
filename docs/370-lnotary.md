@@ -219,6 +219,10 @@ loment lnotary derive <lawspace.json> [--parent <universe.json>] --caps A,B
 
 （2026-11-29：R4 生命周期证明落地（`docs/380`），加 4 条 AL–AO；地板 `lnotary_test 42`。）
 
+（2026-11-30：站点表 schema 接受范围 `{2,3}` 与字段闸门落地（`docs/385`），
+新错误码 `LNT-SCHEMA`，加 6 条 SR1–SR6；地板 `lnotary_test 48`。
+同刀收进 NotaryCTF 的两只作弊编译器：造假版本号与删 `gc_sites`。）
+
 ---
 
 ## 6. 下一档

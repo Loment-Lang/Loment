@@ -114,6 +114,7 @@ lvm_cap_test 11
 lvm_cp_test 10
 lvm_seal_test 11
 lvm_dismemory_test 21
+lvm_receipt_test 15
 lvm_perf_test 3
 loment_invariant_test 2
 loment_caps_test 11

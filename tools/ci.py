@@ -240,6 +240,9 @@ STATIC_CHECKS = ("lomc_test", "lom_audit", "lomentc_test", "lspe_test", "potato_
                  # 盘古的三件（`docs/371`）：封印 / 零 import 验证器 / 同产物创世衰减。
                  # 篡改三种都红；hw_cap 降级与伪造；B5 同字节码；`sw_tag` 的 no_dangling 必须 floored。
                  "lvm_seal_test",
+                 # 运行收据（`docs/384`）：事件流折成哈希链，零 import 验证器 + 第三方重放。
+                 # 改事件 / 改 fault 码 / 删事件 / 换产物 四种都红；关掉 journal 行为不变。
+                 "lvm_receipt_test",
                  # LVM 的性能护栏（`docs/226` §2.2）：绝对天花板 + 只判符号，外加"账上真有这张表"。
                  # ⚠ 挂在独占那一片之外：它跑 T0 的重的那份（~7s），但**不写仓库共享位置**。
                  "lvm_perf_test",
@@ -558,6 +561,8 @@ SHARD_COST = {
     "lvm_test": 20.3,
     "lvm_twin_test": 120.0,    # 2026-11-21：本机 Windows 实测 91.1s；sw_tag 判据 M 再加 19 次镜像运行
     "lvm_dismemory_test": 5.0, # 2026-11-21：本机（纯进程内 + 五份手写 IR；K/L 再加几次重排与重跑）
+    # 2026-11-30：纯进程内 + 两个子进程（零 import / 空目录重放），本机实测 ~1.5s。
+    "lvm_receipt_test": 10.0,
     "lvm_mirror_t2_test": 60.0,
     "potato_cross": 0.0,
     "potato_test": 9.5,

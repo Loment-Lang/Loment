@@ -307,6 +307,8 @@ tools/lvm_seal.py
 tools/lvm_cp_test.py
 tools/lvm_seal_test.py
 tools/lvm_dismemory_test.py
+tools/lvm_receipt.py
+tools/lvm_receipt_test.py
 tools/loment_segv.py
 tools/loment_segv_test.py
 tools/lvm_perf_test.py

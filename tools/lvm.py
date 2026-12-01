@@ -1073,7 +1073,8 @@ class Vm:
                  dismemory: bool = False, relocate_every: int = 0,
                  shuffle: int = 0,
                  host: HostProfile | None = None,
-                 report: "SyscallReport | None" = None) -> None:
+                 report: "SyscallReport | None" = None,
+                 journal=None) -> None:
         #: 宿主剖面（`docs/311` §3.1）：`elf` 什么都给，`pe` 只给 `PE_DISPATCH` 里的号。
         #: 只影响 F 类（转发）—— S/E 类按定义不碰宿主，R 类永远是同一个答案。
         self.host = host if host is not None else host_profile("elf")
@@ -1117,6 +1118,11 @@ class Vm:
         #: 确定性工作量计数（#1028）。`None` = 这一趟不记 —— 关掉时每一处记账都是
         #: `if c is not None`，与剖面同一条纪律。
         self.counters = counters
+        #: 运行收据的**事件流**（`docs/384`）。`None` = 不记 —— 关掉时这一条不在快路径上：
+        #: 事件只在 `self.journal is not None` 时构造，与剖面 / 计数同一条纪律。
+        #: 事件里**没有地址**：只有站点、操作、结局（`docs/373` §3.5 的 O）。
+        #: 解释器不 import 收据模块 —— 它只调 `.event()` / `.fault()` / `.exit()`。
+        self.journal = journal
         #: 合成文件的 fd —— 解释器**没有真的文件描述符**，只认识这一张表里的。
         self.vfds: dict[int, list] = {}
         self.next_vfd = VFD_BASE
@@ -1966,7 +1972,8 @@ class Executor(Vm):
             #: `gc_auto` 的空闲块永远不复用，arena 提前耗尽（#1027）。
             _pending_phi: list[tuple[str, object, tuple[int, int] | None]] = []
             for idx, ins in enumerate(blk.instrs):
-                if self.profile is not None or self.sub is not None or self.dismemory:
+                if (self.profile is not None or self.sub is not None
+                        or self.dismemory or self.journal is not None):
                     # 剖面 / `sw_cap` / dismemory 都需要**每条指令**的站点；都关着时，
                     # 只有 `call` 记（`llvm.trap` 用），不给每条指令付一次元组的代价。
                     self.site = (fn.name, blk.label, idx)
@@ -1976,6 +1983,10 @@ class Executor(Vm):
                     self.site = (fn.name, blk.label, idx)
                 steps += 1
                 self.executed += 1
+                if self.journal is not None:
+                    # 站点 + 操作 -> 一条事件；结局（fault / exit）在 `run_ir` 里补。
+                    # `ins.text` 的首词就是操作码（赋值形式的 dest 已在解析时拆走）。
+                    self.journal.event(self.site, ins.text)
                 if (self.dismemory and self.relocate_every
                         and steps % self.relocate_every == 0):
                     self.mem.relocate()
@@ -3398,7 +3409,8 @@ def run_ir(text: str, out, profile: Profile | None = None,
            values=None, deopts=None, counters: "Counters | None" = None,
            substrate: str = "none", relocate_every: int = 0, shuffle: int = 0,
            host: HostProfile | None = None,
-           report: "SyscallReport | None" = None) -> int:
+           report: "SyscallReport | None" = None,
+           journal=None) -> int:
     """IR 文本 -> 跑完 -> 进程该退的码。**入口按 `docs/243` §3.5 那张表认**。
 
     `profile` 传一个 `Profile` 就记账（T1，`docs/247`）；传 `None`（默认）不记 ——
@@ -3417,6 +3429,8 @@ def run_ir(text: str, out, profile: Profile | None = None,
         if tier != "t0":
             raise LvmError("宿主剖面与覆盖报告只在 t0 落地（`docs/311` §5）")
         host = host or host_profile("elf")
+    if journal is not None and tier != "t0":
+        raise LvmError("运行收据只在 t0 落地（`docs/384`）；t2/t3 目前没有它")
     if tier == "t2":
         if substrate != "none":
             raise LvmError("基质（sw_cap / sw_tag）只在 t0 落地（`docs/362`/`docs/364`）；t2/t3 还没有它")
@@ -3451,7 +3465,7 @@ def run_ir(text: str, out, profile: Profile | None = None,
     vm = Executor(globals_, funcs, externs, out, profile, argv, counters, sub,
                   dismemory=dismemory,
                   relocate_every=relocate_every, shuffle=shuffle,
-                  host=host, report=report)
+                  host=host, report=report, journal=journal)
     start = next((f for f in funcs if f.name == name), None)
     if start is None:
         raise LvmError(f"这份 IR 声明了入口 `{name}`，但解析表里没有它")
@@ -3464,10 +3478,16 @@ def run_ir(text: str, out, profile: Profile | None = None,
             # 把它交给 `exit(60)`（`docs/223` §3.2）。这里直接照同一个语义收尾。
             return vm.run_entry(start, args) & 0xFF
     except _Exit as e:
+        if journal is not None:
+            journal.exit(e.code)
         return e.code
     except _Trap as e:
+        if journal is not None:
+            journal.trap(e.site)
         return trap_exit(e.site, e.detail)
     except _Fault as e:
+        if journal is not None:
+            journal.fault(e.kind, e.site)
         return fault_exit(e.kind, e.site, e.witness, e.detail)
     return 0
 
@@ -3477,14 +3497,15 @@ def run_source(src: Path, root: Path, out=None, profile: Profile | None = None,
                values=None, deopts=None, counters: "Counters | None" = None,
                substrate: str = "none", relocate_every: int = 0, shuffle: int = 0,
                host: HostProfile | None = None,
-               report: "SyscallReport | None" = None) -> int:
+               report: "SyscallReport | None" = None,
+               journal=None) -> int:
     """与 `lomelf` 同一条前门：`.lomt` -> IR -> 跑。"""
     if argv is None:
         argv = [str(src)]
     return run_ir(compile_source(src, root),
                   out if out is not None else sys.stdout, profile, argv, tier,
                   values, deopts, counters, substrate, relocate_every, shuffle,
-                  host=host, report=report)
+                  host=host, report=report, journal=journal)
 
 
 def compile_source(src: Path, root: Path) -> str:

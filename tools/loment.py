@@ -718,7 +718,7 @@ def cmd_lnotary_derive(a) -> int:
 
 
 def cmd_receipt(a) -> int:
-    """`loment receipt …` —— 运行收据（`docs/383`）。
+    """`loment receipt …` —— 运行收据（`docs/384`）。
 
     本命令是 `tools/lvm_receipt.py` 的前门：`emit` 跑一份 IR 并写收据（默认 v2
     流式，一行一条事件），`verify` 只拿收据（+ 可选产物）给判决，`replay` 在

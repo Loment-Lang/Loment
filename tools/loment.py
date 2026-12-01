@@ -717,6 +717,37 @@ def cmd_lnotary_derive(a) -> int:
     return 0
 
 
+def cmd_receipt(a) -> int:
+    """`loment receipt …` —— 运行收据（`docs/383`）。
+
+    本命令是 `tools/lvm_receipt.py` 的前门：`emit` 跑一份 IR 并写收据（默认 v2
+    流式，一行一条事件），`verify` 只拿收据（+ 可选产物）给判决，`replay` 在
+    另一个进程里逐事件重放。验证器不 import 解释器（判据 H）。
+    """
+    import lvm_receipt  # noqa: PLC0415
+
+    argv = [a.receipt_cmd]
+    if a.receipt_cmd == "emit":
+        argv += ["--ir", a.ir, "--out", a.out]
+        if a.substrate:
+            argv += ["--substrate", a.substrate]
+        if a.argv:
+            argv += ["--argv", a.argv]
+        if a.format:
+            argv += ["--format", a.format]
+        if a.crash_after is not None:
+            argv += ["--crash-after", str(a.crash_after)]
+    elif a.receipt_cmd == "verify":
+        argv += [a.receipt]
+        if a.ir:
+            argv += ["--ir", a.ir]
+    elif a.receipt_cmd == "replay":
+        argv += [a.receipt, "--ir", a.ir]
+    else:
+        argv += [a.receipt]
+    return lvm_receipt.main(argv)
+
+
 def cmd_lnotary_seal(a) -> int:
     """`loment lnotary seal <potato.json> [--out PATH]` —— 派生法域旁挂（`docs/370` V1）。
 
@@ -1139,6 +1170,29 @@ def main(argv: list[str] | None = None) -> int:
     lnd.add_argument("--uid", default=None)
     lnd.add_argument("--out", default=None, metavar="PATH")
     lnd.set_defaults(fn=cmd_lnotary_derive)
+    rc = sub.add_parser("receipt")
+    rcsub = rc.add_subparsers(dest="receipt_cmd", required=True)
+    rce = rcsub.add_parser("emit", help="跑一份 IR 并写收据（默认 v2 流式）")
+    rce.add_argument("--ir", required=True)
+    rce.add_argument("--out", required=True)
+    rce.add_argument("--substrate", default="none",
+                     choices=("none", "sw_cap", "sw_tag", "dismemory"))
+    rce.add_argument("--argv", default=None, help="逗号分隔的 guest 命令行")
+    rce.add_argument("--format", default="stream", choices=("stream", "blob"))
+    rce.add_argument("--crash-after", type=int, default=None, metavar="N",
+                     help="写完第 N 条事件后硬退（演示写到一半崩）")
+    rce.set_defaults(fn=cmd_receipt)
+    rcv = rcsub.add_parser("verify", help="只核收据（不 import 解释器）")
+    rcv.add_argument("receipt")
+    rcv.add_argument("--ir", default=None, help="顺带核产物绑定")
+    rcv.set_defaults(fn=cmd_receipt)
+    rcr = rcsub.add_parser("replay", help="第三方重放：只拿收据与产物")
+    rcr.add_argument("receipt")
+    rcr.add_argument("--ir", required=True)
+    rcr.set_defaults(fn=cmd_receipt)
+    rcs = rcsub.add_parser("show", help="打印收据摘要")
+    rcs.add_argument("receipt")
+    rcs.set_defaults(fn=cmd_receipt)
     lc = sub.add_parser("lspc")
     lcsub = lc.add_subparsers(dest="lspc_cmd", required=True)
     lcc = lcsub.add_parser("check")

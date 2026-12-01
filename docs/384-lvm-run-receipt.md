@@ -1,14 +1,14 @@
-# 383 · 运行收据：事件流是第二实现的判据
+# 384 · 运行收据：事件流是第二实现的判据
 
-> 状态: **S1 已落**（2026-11-30）：解释器侧事件流 + 收据哈希链 + 零 import 验证器 +
-> 第三方重放；`hw_cap` 第二实现尚未落（S2）
+> 状态: **S1 已落**（2026-11-30）：解释器侧事件流 + v1/v2 收据 + 零 import 验证器 +
+> 第三方重放 + `loment receipt` 前门 + 崩溃回放 demo；`hw_cap` 第二实现尚未落（S2）
 > 上游: `docs/360`（时间桥梁：`sw_cap` 第一实现 / `hw_cap` 第二实现）·
 > `docs/371`（封印、独立验证器、派生衰减）· `docs/373` §3.5（观察代数 O）·
 > `docs/375` §6（双模拟声明）· `docs/377`（引用 = 路径）· `docs/264`（跨档同答）
-> 判据: `tools/lvm_receipt_test.py`（10 条）
+> 判据: `tools/lvm_receipt_test.py`（15 条）
 > 一句话: **第二实现的意义是"同一条指令在两边落同一个事件"，不是"rc 和 stdout 碰巧一样"。
 > 把事件流折成哈希链，就成了可交给第三方的收据。**
-> 编号: `docs/382` 已被公证线（站点表 schema 范围）占用，本笔取 383。
+> 编号: `docs/382` 被公证线（站点表 schema 范围）占用、`docs/383` 被发布清单占用，本笔取 384。
 
 ---
 
@@ -80,6 +80,20 @@ LRC\x01 + canonical JSON
   step_cap, count, events [...], head, sum }
 ```
 
+**v1** 是自包含的一份 JSON，一次写完，便于交换；**v2** 是流式（CLI 默认）：
+
+```
+LRC\x02
+{"schema":2,"substrate":…,"argv":[…],"program":{…},"step_cap":…}
+{"seq":1,"site":"…","op":"…","h":"<这一条之后的链头>"}
+{"seq":2,"site":"…","op":"…","h":"…"}
+{"seal":{"count":2,"head":"…","sum":"…"}}
+```
+
+v2 的每一条**自带当时的链头**，所以进程写到一半被杀时，前面的行仍然逐条可核：
+`verify` 能说"**已证实到第 N 条**"。这也把两种失败分开了 —— 断点之后还有封印行
+= **被改过**（`REFUSED`）；断点之后什么都没有 = **写到一半**（`partial`）。
+
 * **链**：`h0 = sha256("loment/receipt/1")`，`h_i = sha256(h_{i-1} ‖ "\n" ‖ canonical(e_i))`；
 * **外哈希**：`sum = sha256(canonical(除 sum 外全部字段))`；
 * **规范序列化**：`json.dumps(sort_keys=True, separators=(",",":"), ensure_ascii=False)`
@@ -106,8 +120,9 @@ LRC\x01 + canonical JSON
 | 落点 | 内容 |
 |---|---|
 | `tools/lvm.py` | `Vm.journal` 事件钩子：**关掉时不在快路径上**（`if self.journal is not None`，与剖面/计数同一条纪律）；`run_ir` / `run_source` 新增 `journal=`；终局在 `except _Exit/_Trap/_Fault` 里补；`t2`/`t3` 带 journal 点名拒 |
-| `tools/lvm_receipt.py` | `Journal` / `canonical` / `sha256_hex` / `chain` / `build` / `dumps` / `loads` / `verify` / `emit` / `replay`；CLI `emit` / `verify` / `replay` / `show` |
-| `tools/lvm_receipt_test.py` | 10 条：A 往返、B 确定性、C 改事件、D 改 fault 码、E 删事件、F 产物绑定、G 空目录新进程重放、H 零 import、I 关掉不改行为、J 无终局）
+| `tools/lvm_receipt.py` | `Journal`（带 `sink`，一条事件一落盘）/ `canonical` / `step` / `chain` / v1 `build`·`dumps`·`loads` / v2 `encode_stream`·`read_stream`·`verify_stream` / `verify_any` / `emit`·`emit_stream`·`replay`；CLI `emit` / `verify` / `replay` / `show` |
+| `tools/lvm_receipt_test.py` | 15 条：A 往返、B 确定性、C 改事件、D 改 fault 码、E 删事件、F 产物绑定、G 空目录新进程重放、H 零 import、I 关掉不改行为、J 无终局、K v2 往返、L v2 删事件、M v2 改结局、N 半写定位、O `loment receipt verify` 前门 |
+| `tools/loment.py` | `loment receipt emit/verify/replay/show` —— 与 `lnotary` 同一侧（Python 工具面） |
 
 `verify` **不 import 解释器**（`emit` / `replay` 的 import 在函数体内），与
 `lvm_seal.verify` 同一条纪律；判据 H 在子进程里挡住 `lvm` / `lomelf` / `lomentc`
@@ -120,8 +135,47 @@ LRC\x01 + canonical JSON
 | `chain()` 改成恒等返回（`return GENESIS`） | C / D / E 红 | **7/10**：C、D 的篡改收据变成 `ok: True`，E 靠序号变化红 |
 | 拿掉 `self.journal.event(...)` | A 红（事件流来自真解释器） | **6/10**：A 事件只剩 1 条终局；C / E / J 连带红 |
 
-两次都还原后回到 **10/10**。第一条证明"链"不是装饰，第二条证明事件流不是验证器
+两次都还原后回到 **15/15**。第一条证明"链"不是装饰，第二条证明事件流不是验证器
 自己编出来的 —— 也顺便暴露了 §7 第 6 条那个边界（漏记对两侧同时发生）。
+
+### 4.2 崩溃回放 demo（可复现）
+
+夹具：`prog.ll` 是一份 `; loment-memory: dismemory` 的程序，第 3 条指令（GEP）
+越界 ⇒ `F01`。它跑完有 3 条事件（`add`、`getelementptr`、终局 `F01`）。
+
+```
+$ loment receipt emit --ir prog.ll --out half.rct --substrate dismemory --crash-after 2
+$ echo $?          # 7：进程在第 2 条事件落盘后被硬杀（没有封印行）
+$ loment receipt verify half.rct
+[RCT] partial: 已证实到第 2 条；其后未证实（写到一半断了 / 缺少封印行）
+  - event 3: 没有封印行（写到一半就断了）; proven up to event 2
+  - last event is not terminal (no exit/fault/trap)
+[RCT] 已证实到第 2 条。
+# rc=1
+```
+
+篡改两种（同一条 `verify` 前门，`REFUSED` 并给断点）：
+
+```
+# 删掉第 2 条事件
+[RCT] REFUSED:
+  - event 2: 这一条的链头对不上（事件被改过，或中间少了一条）; proven up to event 1
+[RCT] 已证实到第 1 条。
+
+# 把终局 F01 改成 F02
+[RCT] REFUSED:
+  - event 2: 这一条的链头对不上（事件被改过，或中间少了一条）; proven up to event 1
+[RCT] 已证实到第 1 条。
+```
+
+完整收据 + 产物绑定：
+
+```
+$ loment receipt emit --ir prog.ll --out full.rct --substrate dismemory
+[RCT] wrote full.rct: stream v2, rc=101
+$ loment receipt verify full.rct --ir prog.ll
+[RCT] ok: 3 events, checked schema, substrate, program.sha256, artifact, count, chain, seal, seq, terminal
+```
 
 ---
 
@@ -182,14 +236,22 @@ LRC\x01 + canonical JSON
    `journal.event` 拿掉），收据与重放会**同时**少记，逐事件比较照样通过。
    完整性的独立对照面是 S2 的**第二实现**（两套独立记录器），不是重放本身 ——
    这也是 `hw_cap` 必须独立实现的一条理由。
+7. **不主张"半写收据"能被用完**。截断的收据只能是 `partial`（`ok` 为假）；
+   它证明的是"到第 N 条为止没被改过"，不是"这次运行成功了"。截断与篡改的区分
+   靠"断点之后还有没有封印行"，所以攻击者可以**删掉后半段**把收据变成 `partial` ——
+   那只能让证据变少，不能让假证据变真。
 
 ---
 
 ## 8. 下游影响
 
 * **无 `lom/*.lom` 变更**：这一笔只动 `tools/`；L0 契约一个字节没动。
-* **CLI**：S1 只给 `tools/lvm_receipt.py`；`loment run --receipt` /
-  `loment receipt verify` 在 S3 接（`tools/loment_build.py` 的 `run` 面），
-  届时是一条独立的提交。
+* **CLI**：Python 工具面已有 `loment receipt emit / verify / replay / show`
+  （与 `loment lnotary …` 同一侧）。**原生 CLI**（`loment/tools/lomcli.lomt`）
+  还没有 receipt 子命令 —— 它没有 canonical JSON / sha256 的原生实现；
+  加它是一条 Loment 程序的活，排在 S3。
+* **`loment run --receipt`** 仍未接：`run` 在原生 CLI 里（`lomcli.lomt`），
+  在 Python 面由 `lvm_receipt.py emit` 代偿。要不要把 `--receipt` 接到 `run` 上，
+  取决于原生 CLI 是否先有 sha256 —— 这一条写在 S3 的决定点里，不假装已经做了。
 * **自举镜像**：`loment/tools/lvm.lomt` 没有 journal；S3 之前收据只属于参考实现。
   这一条写在这里，免得被当成"两边都有"。

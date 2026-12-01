@@ -1118,7 +1118,7 @@ class Vm:
         #: 确定性工作量计数（#1028）。`None` = 这一趟不记 —— 关掉时每一处记账都是
         #: `if c is not None`，与剖面同一条纪律。
         self.counters = counters
-        #: 运行收据的**事件流**（`docs/383`）。`None` = 不记 —— 关掉时这一条不在快路径上：
+        #: 运行收据的**事件流**（`docs/384`）。`None` = 不记 —— 关掉时这一条不在快路径上：
         #: 事件只在 `self.journal is not None` 时构造，与剖面 / 计数同一条纪律。
         #: 事件里**没有地址**：只有站点、操作、结局（`docs/373` §3.5 的 O）。
         #: 解释器不 import 收据模块 —— 它只调 `.event()` / `.fault()` / `.exit()`。
@@ -3430,7 +3430,7 @@ def run_ir(text: str, out, profile: Profile | None = None,
             raise LvmError("宿主剖面与覆盖报告只在 t0 落地（`docs/311` §5）")
         host = host or host_profile("elf")
     if journal is not None and tier != "t0":
-        raise LvmError("运行收据只在 t0 落地（`docs/383`）；t2/t3 目前没有它")
+        raise LvmError("运行收据只在 t0 落地（`docs/384`）；t2/t3 目前没有它")
     if tier == "t2":
         if substrate != "none":
             raise LvmError("基质（sw_cap / sw_tag）只在 t0 落地（`docs/362`/`docs/364`）；t2/t3 还没有它")

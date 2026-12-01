@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lvm_receipt_test.py — 运行收据（`docs/383`）。
+"""lvm_receipt_test.py — 运行收据（`docs/384`）。
 
 判据（每条先红）：
 
@@ -41,6 +41,7 @@ FAULT_IR = """; loment-memory: dismemory
 
 define void @_start() {
 entry:
+  %a = add i64 1, 2
   %q = getelementptr [4 x i8], ptr @x, i64 0, i64 4
   %v = load i8, ptr %q
   ret void
@@ -229,6 +230,108 @@ def test_j_a_receipt_without_a_terminal_is_red() -> None:
     got = lvm_receipt.verify(rec, FAULT_IR)
     assert not got["ok"] and any("terminal" in r for r in got["reasons"]), got
     print("      没有终局 -> terminal 红")
+
+
+def _stream_parts(data: bytes) -> list[bytes]:
+    """v2 收据切成行：`[0]` 是头，`[1..N]` 是事件，`[N+1]` 是封印，最后是空串。"""
+    assert data.startswith(lvm_receipt.MAGIC_V2)
+    return data[len(lvm_receipt.MAGIC_V2):].split(b"\n")
+
+
+def _join_stream(parts: list[bytes]) -> bytes:
+    return lvm_receipt.MAGIC_V2 + b"\n".join(parts)
+
+
+def test_k_stream_receipt_roundtrip() -> None:
+    """判 K：v2 流式收据 —— 逐行链头自洽，verify 认出全部事件。"""
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "out.rct"
+        lvm_receipt.emit_stream(FAULT_IR, str(out), "dismemory")
+        got = lvm_receipt.verify_any(out.read_bytes(), FAULT_IR)
+        assert got["ok"], _codes(got["reasons"])
+        assert got["proven"] == 3 and not got["partial"], got
+        assert "seal" in got["checked"] and "chain" in got["checked"], got["checked"]
+    print("      3 条事件逐行带链头；封印重算通过")
+
+
+def test_l_stream_deleted_event_is_refused() -> None:
+    """判 L（篡改一）：删一条事件 —— verify 红，并说清证实到第几条。"""
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "out.rct"
+        lvm_receipt.emit_stream(FAULT_IR, str(out), "dismemory")
+        parts = _stream_parts(out.read_bytes())
+        assert len(parts) >= 5, parts
+        del parts[2]                      # 删掉第 2 条事件
+        got = lvm_receipt.verify_any(_join_stream(parts), FAULT_IR)
+        assert not got["ok"] and not got["partial"], got
+        assert got["proven"] == 1, got
+        assert any("event 2" in r for r in got["reasons"]), got["reasons"]
+    print("      删第 2 条 -> 红；已证实到第 1 条")
+
+
+def test_m_stream_changed_verdict_is_refused() -> None:
+    """判 M（篡改二）：改一条事件的结局（F01→F02）—— 链红，且定位到那一条。"""
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "out.rct"
+        lvm_receipt.emit_stream(FAULT_IR, str(out), "dismemory")
+        parts = _stream_parts(out.read_bytes())
+        last = json.loads(parts[2]) if len(parts) == 4 else json.loads(parts[-3])
+        assert last.get("fault") == "F01", last
+        parts[-3] = lvm_receipt.canonical({**last, "fault": "F02"})
+        got = lvm_receipt.verify_any(_join_stream(parts), FAULT_IR)
+        assert not got["ok"], got
+        assert got["proven"] == last["seq"] - 1, got
+    print("      F01->F02 -> 红；已证实到终局前一条")
+
+
+def test_n_crash_mid_write_names_the_last_proven_event() -> None:
+    """判 N：写收据的进程在第 2 条后被硬杀 —— verify 仍能说"已证实到第 2 条"。"""
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "prog.ll").write_text(FAULT_IR, encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(RECEIPT), "emit", "--ir", "prog.ll",
+             "--out", "out.rct", "--substrate", "dismemory", "--crash-after", "2"],
+            cwd=str(d), capture_output=True, text=True)
+        assert r.returncode == 7, (r.returncode, r.stdout, r.stderr)
+        data = (d / "out.rct").read_bytes()
+        got = lvm_receipt.verify_any(data, FAULT_IR)
+        assert not got["ok"] and got["partial"], got
+        assert got["proven"] == 2, got
+        v = subprocess.run([sys.executable, str(RECEIPT), "verify", "out.rct"],
+                           cwd=str(d), capture_output=True, text=True)
+        assert v.returncode == 1, (v.returncode, v.stdout, v.stderr)
+        assert "已证实到第 2 条" in v.stdout, v.stdout
+    print("      进程硬杀后：partial，已证实到第 2 条")
+
+
+def test_o_loment_receipt_verify_cli() -> None:
+    """判 O：`loment receipt verify` 是真前门 —— 好收据 0，篡改收据 1。"""
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "prog.ll").write_text(FAULT_IR, encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "emit",
+             "--ir", "prog.ll", "--out", "out.rct", "--substrate", "dismemory"],
+            cwd=str(d), capture_output=True, text=True)
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        ok = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "verify",
+             "out.rct"], cwd=str(d), capture_output=True, text=True)
+        assert ok.returncode == 0 and "[RCT] ok" in ok.stdout, (ok.returncode,
+                                                               ok.stdout, ok.stderr)
+        # 篡改：把第一条事件的 op 改掉
+        data = (d / "out.rct").read_bytes()
+        parts = _stream_parts(data)
+        first = json.loads(parts[1])
+        parts[1] = lvm_receipt.canonical({**first, "op": "store"})
+        (d / "bad.rct").write_bytes(_join_stream(parts))
+        bad = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "verify",
+             "bad.rct"], cwd=str(d), capture_output=True, text=True)
+        assert bad.returncode == 1, (bad.returncode, bad.stdout, bad.stderr)
+        assert "REFUSED" in bad.stderr, bad.stderr
+    print("      loment receipt verify：好 0 / 篡改 1")
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

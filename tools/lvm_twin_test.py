@@ -1263,6 +1263,73 @@ def test_sw_tag_matches_reference() -> None:
           f"{faults} 抓 / {passes} 漏（两边同一批）")
 
 
+#: `hw_cap` 判据 N 的夹具：合法程序与空指针故障各一份（`docs/384` §6 S2）。
+_HW_PROBE = """define void @_start() {
+entry:
+  %p = alloca i64
+  %q = add i64 1, 2
+  store i64 %q, ptr %p
+  %v = load i64, ptr %p
+  %c = icmp eq i64 %v, 3
+  br i1 %c, label %ok, label %bad
+ok:
+  ret void
+bad:
+  ret void
+}
+"""
+
+_HW_NULL = """define void @_start() {
+entry:
+  %v = load i64, ptr null
+  ret void
+}
+"""
+
+
+def _sw_events(ir: str):
+    """`sw_cap` 那一侧的事件流（参考实现）。"""
+    import lvm_receipt  # noqa: PLC0415
+
+    j = lvm_receipt.Journal()
+    with contextlib.redirect_stderr(io.StringIO()):
+        rc = lvm.run_ir(ir, io.BytesIO(), None, ["hw-probe"], "t0",
+                        substrate="sw_cap", journal=j)
+    if not j.closed:
+        j.exit(0)
+    return rc, j.events
+
+
+def _hw_events(ir: str):
+    """`hw_cap` 那一侧的事件流（第二实现，`tools/lvm_hw.py`）。"""
+    import lvm_hw  # noqa: PLC0415
+    import lvm_receipt  # noqa: PLC0415
+
+    j = lvm_receipt.Journal()
+    rc = lvm_hw.run_ir(ir, journal=j)
+    if not j.closed:
+        j.exit(0)
+    return rc, j.events
+
+
+def test_hw_cap_matches_reference_event_by_event() -> None:
+    """判 N：同一份字节码，`sw_cap` 与 `hw_cap` **逐事件同答**（`docs/384` §6 S2）。
+
+    不是 `rc + stdout` 相同 —— 那对"两个基质走了同一条路"不够。故障面也一样：
+    空指针两边都停在同一条站点的 `F03`。
+    """
+    import lvm_receipt  # noqa: PLC0415
+
+    for name, ir in (("legal", _HW_PROBE), ("null", _HW_NULL)):
+        sw_rc, sw_ev = _sw_events(ir)
+        hw_rc, hw_ev = _hw_events(ir)
+        assert sw_rc == hw_rc, (name, sw_rc, hw_rc)
+        if lvm_receipt.canonical(sw_ev) != lvm_receipt.canonical(hw_ev):
+            raise AssertionError(
+                f"{name}: 事件流不同\n  sw={sw_ev}\n  hw={hw_ev}")
+    print("      legal + null：两边 rc 与事件流逐字节同（含 F03 站点）")
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 
 

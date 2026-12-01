@@ -788,9 +788,16 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
         let _a: u32 = bad(mem);
         return 0;
     }
+    // `docs/385`：接受范围 {2,3}；schema 1 没有 edge，V3 的 fault 对账无从做起。
+    let scv: u32 = 0;
     let sc: u32 = jget(js, ar, root, "schema");
-    if jnonneg(js, ar, sc) == 0 || ju32(js, ar, sc) != 3 {
-        let _b: u32 = bad(mem);
+    if jnonneg(js, ar, sc) == 0 {
+        let _s1: u32 = bad(mem);
+    } else {
+        scv = ju32(js, ar, sc);
+        if scv < 2 || scv > 3 {
+            let _s2: u32 = bad(mem);
+        }
     }
     let src: u32 = jget(js, ar, root, "source");
     if src == NOTFOUND || jkind(ar, src) != K_OBJ {
@@ -817,6 +824,7 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
     let nproven: u32 = 0;
     let nchecked: u32 = 0;
     let nunsafe: u32 = 0;
+    let nr4: u32 = 0;
     let it: u32 = jfirst(ar, arr);
     while it != NOTFOUND {
         if jkind(ar, it) != K_OBJ {
@@ -871,6 +879,10 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
                 let edn: u32 = jget(js, ar, it, "edge");
                 let ftn: u32 = jget(js, ar, it, "fault");
                 let rln: u32 = jget(js, ar, it, "rule");
+                // `docs/385` G2：schema 2 这一代没有 gc 块。
+                if scv == 2 && jget(js, ar, it, "gc") != NOTFOUND {
+                    let _s3: u32 = bad(mem);
+                }
                 if grade_ok(ptr_add(mem, M_SB2), gl) == 0 {
                     let _s: u32 = bad(mem);
                 } else if eq_lit(ptr_add(mem, M_SB2), gl, "proven") == 1 {
@@ -881,6 +893,13 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
                         let rl: u32 = jstr(js, ar, rln, ptr_add(mem, M_SB1), 8192);
                         if rule_ok(ptr_add(mem, M_SB1), rl) == 0 {
                             let _u: u32 = bad(mem);
+                        }
+                        // `docs/385` G2：R4 是 schema 3 的规则。
+                        if eq_lit(ptr_add(mem, M_SB1), rl, "R4") == 1 {
+                            nr4 = nr4 + 1;
+                            if scv == 2 {
+                                let _s4: u32 = bad(mem);
+                            }
                         }
                     }
                     if edn != NOTFOUND || ftn != NOTFOUND {
@@ -931,6 +950,14 @@ fn chk_sites(mem: ptr, js: ptr, ar: ptr, root: u32,
     }
     if nchecked > 0 && grd != 1 {
         let _d2: u32 = bad(mem);
+    }
+    // `docs/385` G2 尾巴 / G3：gc_sites 属于 schema 3；有 R4 就必须带它。
+    let gsn: u32 = jget(js, ar, root, "gc_sites");
+    if scv == 2 && gsn != NOTFOUND {
+        let _s5: u32 = bad(mem);
+    }
+    if scv == 3 && nr4 > 0 && gsn == NOTFOUND {
+        let _s6: u32 = bad(mem);
     }
     let cnt: u32 = jget(js, ar, root, "counts");
     if cnt == NOTFOUND || jkind(ar, cnt) != K_OBJ {

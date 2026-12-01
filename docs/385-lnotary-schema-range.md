@@ -1,6 +1,6 @@
 # 385 · 站点表 schema 的接受范围（`LNT-SCHEMA`）
 
-> 状态: **规格已定，代码等 PR #2153 合入后落**（2026-11-30）
+> 状态: **已落地**（2026-11-30；`LNT-SCHEMA` + G1–G4 + SR1–SR6）
 > 上游: `docs/363` §4（站点账本）· `docs/370` §1/§6.6/§6.7（V2/V3/V4）·
 > `docs/380`（schema 3 与 R4 第一档）· `docs/381`（信任商团）
 > 基准: `origin/main` `2a4f0768`
@@ -88,7 +88,7 @@ SITE_SCHEMA_MAX = 3
 | # | 判据 | 今天红在哪 | 篡改后必须红 |
 |---|---|---|---|
 | **SR1** | schema 2 真表（V2 形状）被接受 | `#2153` 上红：硬 `== 3` 拒它 | 把表翻成 schema 1 ⇒ `LNT-SCHEMA` |
-| **SR2** | schema 3 真表被接受 | `origin/main` 上红：硬 `== 2` 拒它 | 改 `schema: 4` ⇒ `LNT-SCHEMA` |
+| **SR2** | schema 3 真表被接受 | 回归钉：`#2153` 之前红在硬 `== 2`；合入后它是绿的 —— 它是"别为了让 SR1 绿而把 3 判死"的那道保险 | 改 `schema: 4` ⇒ `LNT-SCHEMA` |
 | **SR3** | schema 1 ⇒ `LNT-SCHEMA`，消息里点名缺 `edge` | 今天红在**方向相反**：`origin/main` 收 1? 不——今天已拒 1，但消息是"sites 必须是 2"；#2153 的消息是"sites 必须是 3"。判据钉的是**理由**，不是拒这个动作 | 把消息改回"schema 必须是 N"⇒ 判据红（字符串断言） |
 | **SR4** | schema 2 + `gc` 块 ⇒ `LNT-SCHEMA` | 今天两个实现都**放行**（`#2153` 只拒"非 R4 带 gc"） | 去掉 G2 那道门 ⇒ 判据红 |
 | **SR5** | schema 3 + R4 但没有 `gc_sites` ⇒ `LNT-SCHEMA` | 今天 `#2153` 放行（`verify_gc_cross` 见不到 `gc_sites` 就返回空） | 去掉 G3 ⇒ 判据红 |
@@ -96,6 +96,23 @@ SITE_SCHEMA_MAX = 3
 
 SR3 的"今天红在哪"一栏故意写细：**先红**不一定是"功能不存在"，也可以是
 "理由不成立"或"两个实现方向相反"。判据要能分辨这三种，否则回退一步看不出来。
+
+### 3.5 落地（2026-11-30）
+
+`LNT-SCHEMA` 已进验证器：`loment/lnotary/sites.py`（G1–G4）、
+`loment/tools/lomlnotary.lomt`（同一范围 + G2/G3 的最小镜像）、
+`tools/trust_kernel.py`（`_check_sites` 同范围同闸门）、`tools/lnotary_test.py`（SR1–SR6）。
+`lnotary_test` 地板 42 → 48。
+
+两只 NotaryCTF 作弊编译器在本刀被拦住，写在判据里（含"原来为什么漏"的反证行）：
+
+| 变体 | 它怎么作弊 | 以前为什么漏 |
+|---|---|---|
+| **generation liar**（SR4） | 自称 schema 2，却带 schema 3 的 `gc`/R4 字段 | 两个公证人都只看站点自身形状，不看字段属于哪一代 |
+| **account dropper**（SR5） | schema 3 有 R4，删掉表尾 `gc_sites` | `verify_gc_cross` 见不到 `gc_sites` 直接返回 `[]`，交叉空跑 |
+
+SR5 的判据里有一行**反证断言**：`verify_gc_cross` 对删掉 `gc_sites` 的表确实返回 `[]`
+—— 那是旧行为的直接证据，不是回忆。
 
 ---
 
@@ -149,3 +166,8 @@ SR3 的"今天红在哪"一栏故意写细：**先红**不一定是"功能不存
 纪律两条：① 作弊器**只改产物字节**，判据文件一个字不动（否则是自证）；② CI 里除了
 每个变体一条"必须被拒"，还要一条**目录级**判据 ——"作弊编译器目录非空，且每个变体的产物
 都被拒"，防止有人把变体静默删掉换取绿灯。
+
+**本刀（2026-11-30）收进两只**：generation liar（SR4）与 account dropper（SR5），
+两条判据里都带"原来为什么漏"的反证；剩下三只（漏写站点 / 删检查 / 错范围之外的组合）
+留在下一刀，届时另开 `tools/notaryctf_test.py` 做目录级判据，不再往 `lnotary_test`
+里堆变体 —— 动物园属于对抗语料，不属于公证人的自洽判据。

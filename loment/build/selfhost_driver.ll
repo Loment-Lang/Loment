@@ -4980,21 +4980,33 @@ setprev:
 @.str.pt_ty.4 = private unnamed_addr constant [1 x i8] c"\2C"
 @.str.pt_ty.5 = private unnamed_addr constant [1 x i8] c"\2C"
 @.str.pt_ty.6 = private unnamed_addr constant [3 x i8] c"\29\2D\3E"
-@.str.pt_ty.7 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
-@.str.pt_ty.8 = private unnamed_addr constant [1 x i8] c"\5B"
-@.str.pt_ty.9 = private unnamed_addr constant [5 x i8] c"\6D\75\74\20\5B"
-@.str.pt_ty.10 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty.7 = private unnamed_addr constant [1 x i8] c"\26"
+@.str.pt_ty.8 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
+@.str.pt_ty.9 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.10 = private unnamed_addr constant [1 x i8] c"\5B"
 @.str.pt_ty.11 = private unnamed_addr constant [1 x i8] c"\5B"
-@.str.pt_ty.12 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.12 = private unnamed_addr constant [1 x i8] c"\5D"
 @.str.pt_ty.13 = private unnamed_addr constant [1 x i8] c"\3B"
-@.str.pt_ty.14 = private unnamed_addr constant [2 x i8] c"\3B\20"
-@.str.pt_ty.15 = private unnamed_addr constant [1 x i8] c"\5D"
-@.str.pt_ty.16 = private unnamed_addr constant [1 x i8] c"\3C"
-@.str.pt_ty.17 = private unnamed_addr constant [1 x i8] c"\3C"
-@.str.pt_ty.18 = private unnamed_addr constant [1 x i8] c"\3E"
-@.str.pt_ty.19 = private unnamed_addr constant [1 x i8] c"\2C"
-@.str.pt_ty.20 = private unnamed_addr constant [2 x i8] c"\2C\20"
-@.str.pt_ty.21 = private unnamed_addr constant [1 x i8] c"\3E"
+@.str.pt_ty.14 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.15 = private unnamed_addr constant [4 x i8] c"\6D\75\74\20"
+@.str.pt_ty.16 = private unnamed_addr constant [1 x i8] c"\26"
+@.str.pt_ty.17 = private unnamed_addr constant [4 x i8] c"\6D\75\74\20"
+@.str.pt_ty.18 = private unnamed_addr constant [1 x i8] c"\20"
+@.str.pt_ty.19 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
+@.str.pt_ty.20 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.21 = private unnamed_addr constant [5 x i8] c"\6D\75\74\20\5B"
+@.str.pt_ty.22 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty.23 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.24 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty.25 = private unnamed_addr constant [1 x i8] c"\3B"
+@.str.pt_ty.26 = private unnamed_addr constant [2 x i8] c"\3B\20"
+@.str.pt_ty.27 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty.28 = private unnamed_addr constant [1 x i8] c"\3C"
+@.str.pt_ty.29 = private unnamed_addr constant [1 x i8] c"\3C"
+@.str.pt_ty.30 = private unnamed_addr constant [1 x i8] c"\3E"
+@.str.pt_ty.31 = private unnamed_addr constant [1 x i8] c"\2C"
+@.str.pt_ty.32 = private unnamed_addr constant [2 x i8] c"\2C\20"
+@.str.pt_ty.33 = private unnamed_addr constant [1 x i8] c"\3E"
 @.str.pt_tymq.0 = private unnamed_addr constant [1 x i8] c"\22"
 @.str.pt_tymq.1 = private unnamed_addr constant [1 x i8] c"\22"
 @.str.pt_names.0 = private unnamed_addr constant [1 x i8] c"\2C"
@@ -5624,22 +5636,34 @@ setprev:
 @.str.pt_ty_sub.4 = private unnamed_addr constant [1 x i8] c"\2C"
 @.str.pt_ty_sub.5 = private unnamed_addr constant [1 x i8] c"\2C"
 @.str.pt_ty_sub.6 = private unnamed_addr constant [3 x i8] c"\29\2D\3E"
-@.str.pt_ty_sub.7 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
+@.str.pt_ty_sub.7 = private unnamed_addr constant [1 x i8] c"\26"
 @.str.pt_ty_sub.8 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
 @.str.pt_ty_sub.9 = private unnamed_addr constant [1 x i8] c"\5B"
-@.str.pt_ty_sub.10 = private unnamed_addr constant [5 x i8] c"\6D\75\74\20\5B"
-@.str.pt_ty_sub.11 = private unnamed_addr constant [1 x i8] c"\5D"
-@.str.pt_ty_sub.12 = private unnamed_addr constant [1 x i8] c"\5B"
-@.str.pt_ty_sub.13 = private unnamed_addr constant [1 x i8] c"\5B"
-@.str.pt_ty_sub.14 = private unnamed_addr constant [1 x i8] c"\3B"
-@.str.pt_ty_sub.15 = private unnamed_addr constant [2 x i8] c"\3B\20"
-@.str.pt_ty_sub.16 = private unnamed_addr constant [1 x i8] c"\5D"
-@.str.pt_ty_sub.17 = private unnamed_addr constant [1 x i8] c"\3C"
-@.str.pt_ty_sub.18 = private unnamed_addr constant [1 x i8] c"\3C"
-@.str.pt_ty_sub.19 = private unnamed_addr constant [1 x i8] c"\3E"
-@.str.pt_ty_sub.20 = private unnamed_addr constant [1 x i8] c"\2C"
-@.str.pt_ty_sub.21 = private unnamed_addr constant [2 x i8] c"\2C\20"
-@.str.pt_ty_sub.22 = private unnamed_addr constant [1 x i8] c"\3E"
+@.str.pt_ty_sub.10 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.11 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.12 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty_sub.13 = private unnamed_addr constant [1 x i8] c"\3B"
+@.str.pt_ty_sub.14 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.15 = private unnamed_addr constant [4 x i8] c"\6D\75\74\20"
+@.str.pt_ty_sub.16 = private unnamed_addr constant [1 x i8] c"\26"
+@.str.pt_ty_sub.17 = private unnamed_addr constant [4 x i8] c"\6D\75\74\20"
+@.str.pt_ty_sub.18 = private unnamed_addr constant [1 x i8] c"\20"
+@.str.pt_ty_sub.19 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
+@.str.pt_ty_sub.20 = private unnamed_addr constant [3 x i8] c"\6D\75\74"
+@.str.pt_ty_sub.21 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.22 = private unnamed_addr constant [5 x i8] c"\6D\75\74\20\5B"
+@.str.pt_ty_sub.23 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty_sub.24 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.25 = private unnamed_addr constant [1 x i8] c"\5B"
+@.str.pt_ty_sub.26 = private unnamed_addr constant [1 x i8] c"\3B"
+@.str.pt_ty_sub.27 = private unnamed_addr constant [2 x i8] c"\3B\20"
+@.str.pt_ty_sub.28 = private unnamed_addr constant [1 x i8] c"\5D"
+@.str.pt_ty_sub.29 = private unnamed_addr constant [1 x i8] c"\3C"
+@.str.pt_ty_sub.30 = private unnamed_addr constant [1 x i8] c"\3C"
+@.str.pt_ty_sub.31 = private unnamed_addr constant [1 x i8] c"\3E"
+@.str.pt_ty_sub.32 = private unnamed_addr constant [1 x i8] c"\2C"
+@.str.pt_ty_sub.33 = private unnamed_addr constant [2 x i8] c"\2C\20"
+@.str.pt_ty_sub.34 = private unnamed_addr constant [1 x i8] c"\3E"
 @.str.pt_tdecl_find.0 = private unnamed_addr constant [6 x i8] c"\73\74\72\75\63\74"
 @.str.pt_tdecl_find.1 = private unnamed_addr constant [4 x i8] c"\65\6E\75\6D"
 @.str.pt_field_ts.0 = private unnamed_addr constant [1 x i8] c"\7D"
@@ -153453,6 +153477,16 @@ entry:
   %ffirst.addr = alloca i32
   %rp.addr = alloca i64
   %rr.addr = alloca i64
+  %jb.addr = alloca i32
+  %mf.addr = alloca i32
+  %rg.addr = alloca i32
+  %rt.addr = alloca i32
+  %sep.addr = alloca i32
+  %c.addr = alloca i32
+  %d.addr = alloca i32
+  %done.addr = alloca i32
+  %rs.addr = alloca i64
+  %rb.addr = alloca i64
   %r0.addr = alloca i64
   %r1.addr = alloca i64
   %r2.addr = alloca i64
@@ -153652,318 +153686,670 @@ L3_end:
   %t104 = load ptr, ptr %src.addr
   %t105 = load ptr, ptr %t.addr
   %t106 = load i32, ptr %j.addr
-  %t107 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty.7, i64 0, i64 0
+  %t107 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.7, i64 0, i64 0
   %t108 = insertvalue { ptr, i64 } undef, ptr %t107, 0
-  %t109 = insertvalue { ptr, i64 } %t108, i64 3, 1
+  %t109 = insertvalue { ptr, i64 } %t108, i64 1, 1
   %t110 = call i1 @pt_tis(ptr %t104, ptr %t105, i32 %t106, { ptr, i64 } %t109)
-  br i1 %t110, label %L34_sc_rhs, label %L35_sc_short
-L34_sc_rhs:
-  %t111 = load ptr, ptr %src.addr
-  %t112 = load ptr, ptr %t.addr
-  %t113 = load i32, ptr %j.addr
-  %t114 = add i32 %t113, 1
-  %t115 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.8, i64 0, i64 0
-  %t116 = insertvalue { ptr, i64 } undef, ptr %t115, 0
-  %t117 = insertvalue { ptr, i64 } %t116, i64 1, 1
-  %t118 = call i1 @pt_tis(ptr %t111, ptr %t112, i32 %t114, { ptr, i64 } %t117)
-  br label %L36_sc_end
-L35_sc_short:
-  br label %L36_sc_end
-L36_sc_end:
-  %t119 = phi i1 [ %t118, %L34_sc_rhs ], [ false, %L35_sc_short ]
+  br i1 %t110, label %L34_then, label %L35_else
+L34_then:
+  %t111 = load i32, ptr %j.addr
+  %t112 = add i32 %t111, 1
+  store i32 %t112, ptr %jb.addr
+  store i32 0, ptr %mf.addr
+  %t113 = load ptr, ptr %src.addr
+  %t114 = load ptr, ptr %t.addr
+  %t115 = load i32, ptr %jb.addr
+  %t116 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty.8, i64 0, i64 0
+  %t117 = insertvalue { ptr, i64 } undef, ptr %t116, 0
+  %t118 = insertvalue { ptr, i64 } %t117, i64 3, 1
+  %t119 = call i1 @pt_tis(ptr %t113, ptr %t114, i32 %t115, { ptr, i64 } %t118)
   br i1 %t119, label %L37_then, label %L38_else
 L37_then:
-  %t120 = load ptr, ptr %out.addr
-  %t121 = load i32, ptr %o.addr
-  %t122 = getelementptr inbounds [5 x i8], ptr @.str.pt_ty.9, i64 0, i64 0
-  %t123 = insertvalue { ptr, i64 } undef, ptr %t122, 0
-  %t124 = insertvalue { ptr, i64 } %t123, i64 5, 1
-  %t125 = call i32 @pt_str(ptr %t120, i32 %t121, { ptr, i64 } %t124)
-  store i32 %t125, ptr %o.addr
-  %t126 = load ptr, ptr %out.addr
-  %t127 = load i32, ptr %o.addr
-  %t128 = load ptr, ptr %src.addr
-  %t129 = load ptr, ptr %t.addr
-  %t130 = load i32, ptr %j.addr
-  %t131 = add i32 %t130, 2
-  %t132 = call i64 @pt_ty(ptr %t126, i32 %t127, ptr %t128, ptr %t129, i32 %t131)
-  store i64 %t132, ptr %r0.addr
-  %t133 = load i64, ptr %r0.addr
-  %t135 = icmp eq i64 4294967296, 0
-  br i1 %t135, label %L41_dtrap, label %L40_dok
-L41_dtrap:
-  call void @__loment_abort()
-  unreachable
-L40_dok:
-  %t134 = urem i64 %t133, 4294967296
-  br label %L42_dend
-L42_dend:
-  %t136 = trunc i64 %t134 to i32
-  store i32 %t136, ptr %o.addr
-  %t137 = load i64, ptr %r0.addr
-  %t139 = icmp eq i64 4294967296, 0
-  br i1 %t139, label %L44_dtrap, label %L43_dok
-L44_dtrap:
-  call void @__loment_abort()
-  unreachable
-L43_dok:
-  %t138 = udiv i64 %t137, 4294967296
-  br label %L45_dend
-L45_dend:
-  %t140 = trunc i64 %t138 to i32
-  store i32 %t140, ptr %j.addr
-  %t141 = load ptr, ptr %out.addr
-  %t142 = load i32, ptr %o.addr
-  %t143 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.10, i64 0, i64 0
-  %t144 = insertvalue { ptr, i64 } undef, ptr %t143, 0
-  %t145 = insertvalue { ptr, i64 } %t144, i64 1, 1
-  %t146 = call i32 @pt_str(ptr %t141, i32 %t142, { ptr, i64 } %t145)
-  store i32 %t146, ptr %o.addr
-  %t147 = load i32, ptr %j.addr
-  %t148 = add i32 %t147, 1
-  store i32 %t148, ptr %j.addr
-  %t149 = load i32, ptr %j.addr
-  %t150 = zext i32 %t149 to i64
-  %t151 = mul i64 %t150, 4294967296
-  %t152 = load i32, ptr %o.addr
-  %t153 = zext i32 %t152 to i64
-  %t154 = add i64 %t151, %t153
-  ret i64 %t154
+  store i32 1, ptr %mf.addr
+  %t120 = load i32, ptr %jb.addr
+  %t121 = add i32 %t120, 1
+  store i32 %t121, ptr %jb.addr
+  br label %L39_end
 L38_else:
   br label %L39_end
 L39_end:
-  %t155 = load ptr, ptr %src.addr
-  %t156 = load ptr, ptr %t.addr
-  %t157 = load i32, ptr %j.addr
-  %t158 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.11, i64 0, i64 0
-  %t159 = insertvalue { ptr, i64 } undef, ptr %t158, 0
-  %t160 = insertvalue { ptr, i64 } %t159, i64 1, 1
-  %t161 = call i1 @pt_tis(ptr %t155, ptr %t156, i32 %t157, { ptr, i64 } %t160)
-  br i1 %t161, label %L46_then, label %L47_else
+  store i32 0, ptr %rg.addr
+  %t122 = load i32, ptr %jb.addr
+  store i32 %t122, ptr %rt.addr
+  %t123 = load ptr, ptr %t.addr
+  %t124 = load i32, ptr %jb.addr
+  %t125 = call i32 @pt_kind(ptr %t123, i32 %t124)
+  %t126 = icmp eq i32 %t125, 0
+  br i1 %t126, label %L40_sc_rhs, label %L41_sc_short
+L40_sc_rhs:
+  %t127 = load ptr, ptr %t.addr
+  %t128 = load i32, ptr %jb.addr
+  %t129 = add i32 %t128, 1
+  %t130 = call i32 @pt_kind(ptr %t127, i32 %t129)
+  %t131 = icmp eq i32 %t130, 0
+  br i1 %t131, label %L44_sc_short, label %L43_sc_rhs
+L43_sc_rhs:
+  %t132 = load ptr, ptr %src.addr
+  %t133 = load ptr, ptr %t.addr
+  %t134 = load i32, ptr %jb.addr
+  %t135 = add i32 %t134, 1
+  %t136 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.9, i64 0, i64 0
+  %t137 = insertvalue { ptr, i64 } undef, ptr %t136, 0
+  %t138 = insertvalue { ptr, i64 } %t137, i64 1, 1
+  %t139 = call i1 @pt_tis(ptr %t132, ptr %t133, i32 %t135, { ptr, i64 } %t138)
+  br label %L45_sc_end
+L44_sc_short:
+  br label %L45_sc_end
+L45_sc_end:
+  %t140 = phi i1 [ %t139, %L43_sc_rhs ], [ true, %L44_sc_short ]
+  br label %L42_sc_end
+L41_sc_short:
+  br label %L42_sc_end
+L42_sc_end:
+  %t141 = phi i1 [ %t140, %L45_sc_end ], [ false, %L41_sc_short ]
+  br i1 %t141, label %L46_then, label %L47_else
 L46_then:
-  %t162 = load ptr, ptr %out.addr
-  %t163 = load i32, ptr %o.addr
-  %t164 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.12, i64 0, i64 0
-  %t165 = insertvalue { ptr, i64 } undef, ptr %t164, 0
-  %t166 = insertvalue { ptr, i64 } %t165, i64 1, 1
-  %t167 = call i32 @pt_str(ptr %t162, i32 %t163, { ptr, i64 } %t166)
-  store i32 %t167, ptr %o.addr
-  %t168 = load ptr, ptr %out.addr
-  %t169 = load i32, ptr %o.addr
-  %t170 = load ptr, ptr %src.addr
-  %t171 = load ptr, ptr %t.addr
-  %t172 = load i32, ptr %j.addr
-  %t173 = add i32 %t172, 1
-  %t174 = call i64 @pt_ty(ptr %t168, i32 %t169, ptr %t170, ptr %t171, i32 %t173)
-  store i64 %t174, ptr %r1.addr
-  %t175 = load i64, ptr %r1.addr
-  %t177 = icmp eq i64 4294967296, 0
-  br i1 %t177, label %L50_dtrap, label %L49_dok
-L50_dtrap:
-  call void @__loment_abort()
-  unreachable
-L49_dok:
-  %t176 = urem i64 %t175, 4294967296
-  br label %L51_dend
-L51_dend:
-  %t178 = trunc i64 %t176 to i32
-  store i32 %t178, ptr %o.addr
-  %t179 = load i64, ptr %r1.addr
-  %t181 = icmp eq i64 4294967296, 0
-  br i1 %t181, label %L53_dtrap, label %L52_dok
-L53_dtrap:
-  call void @__loment_abort()
-  unreachable
-L52_dok:
-  %t180 = udiv i64 %t179, 4294967296
-  br label %L54_dend
-L54_dend:
-  %t182 = trunc i64 %t180 to i32
-  store i32 %t182, ptr %j.addr
-  %t183 = load ptr, ptr %src.addr
-  %t184 = load ptr, ptr %t.addr
-  %t185 = load i32, ptr %j.addr
-  %t186 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.13, i64 0, i64 0
-  %t187 = insertvalue { ptr, i64 } undef, ptr %t186, 0
-  %t188 = insertvalue { ptr, i64 } %t187, i64 1, 1
-  %t189 = call i1 @pt_tis(ptr %t183, ptr %t184, i32 %t185, { ptr, i64 } %t188)
-  br i1 %t189, label %L55_then, label %L56_else
-L55_then:
-  %t190 = load ptr, ptr %out.addr
-  %t191 = load i32, ptr %o.addr
-  %t192 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty.14, i64 0, i64 0
-  %t193 = insertvalue { ptr, i64 } undef, ptr %t192, 0
-  %t194 = insertvalue { ptr, i64 } %t193, i64 2, 1
-  %t195 = call i32 @pt_str(ptr %t190, i32 %t191, { ptr, i64 } %t194)
-  store i32 %t195, ptr %o.addr
-  %t196 = load ptr, ptr %out.addr
-  %t197 = load i32, ptr %o.addr
-  %t198 = load ptr, ptr %src.addr
-  %t199 = load ptr, ptr %t.addr
-  %t200 = load i32, ptr %j.addr
-  %t201 = add i32 %t200, 1
-  %t202 = call i32 @pt_num(ptr %t196, i32 %t197, ptr %t198, ptr %t199, i32 %t201)
-  store i32 %t202, ptr %o.addr
-  %t203 = load i32, ptr %j.addr
-  %t204 = add i32 %t203, 2
-  store i32 %t204, ptr %j.addr
-  br label %L57_end
-L56_else:
-  br label %L57_end
-L57_end:
-  %t205 = load ptr, ptr %out.addr
-  %t206 = load i32, ptr %o.addr
-  %t207 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.15, i64 0, i64 0
-  %t208 = insertvalue { ptr, i64 } undef, ptr %t207, 0
-  %t209 = insertvalue { ptr, i64 } %t208, i64 1, 1
-  %t210 = call i32 @pt_str(ptr %t205, i32 %t206, { ptr, i64 } %t209)
-  store i32 %t210, ptr %o.addr
-  %t211 = load i32, ptr %j.addr
-  %t212 = add i32 %t211, 1
-  store i32 %t212, ptr %j.addr
-  %t213 = load i32, ptr %j.addr
-  %t214 = zext i32 %t213 to i64
-  %t215 = mul i64 %t214, 4294967296
-  %t216 = load i32, ptr %o.addr
-  %t217 = zext i32 %t216 to i64
-  %t218 = add i64 %t215, %t217
-  ret i64 %t218
+  store i32 1, ptr %rg.addr
+  %t142 = load i32, ptr %jb.addr
+  store i32 %t142, ptr %rt.addr
+  %t143 = load i32, ptr %jb.addr
+  %t144 = add i32 %t143, 1
+  store i32 %t144, ptr %jb.addr
+  br label %L48_end
 L47_else:
   br label %L48_end
 L48_end:
-  %t219 = load ptr, ptr %out.addr
-  %t220 = load i32, ptr %o.addr
-  %t221 = load ptr, ptr %src.addr
-  %t222 = load ptr, ptr %t.addr
-  %t223 = load i32, ptr %j.addr
-  %t224 = call i32 @pt_off(ptr %t222, i32 %t223)
-  %t225 = load ptr, ptr %t.addr
-  %t226 = load i32, ptr %j.addr
-  %t227 = call i32 @pt_tlen(ptr %t225, i32 %t226)
-  %t228 = call i32 @pt_mem(ptr %t219, i32 %t220, ptr %t221, i32 %t224, i32 %t227)
-  store i32 %t228, ptr %o.addr
-  %t229 = load i32, ptr %j.addr
-  %t230 = add i32 %t229, 1
-  store i32 %t230, ptr %j.addr
-  %t231 = load ptr, ptr %src.addr
-  %t232 = load ptr, ptr %t.addr
-  %t233 = load i32, ptr %j.addr
-  %t234 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.16, i64 0, i64 0
-  %t235 = insertvalue { ptr, i64 } undef, ptr %t234, 0
-  %t236 = insertvalue { ptr, i64 } %t235, i64 1, 1
-  %t237 = call i1 @pt_tis(ptr %t231, ptr %t232, i32 %t233, { ptr, i64 } %t236)
-  br i1 %t237, label %L58_then, label %L59_else
+  store i32 0, ptr %sep.addr
+  %t145 = load ptr, ptr %src.addr
+  %t146 = load ptr, ptr %t.addr
+  %t147 = load i32, ptr %jb.addr
+  %t148 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.10, i64 0, i64 0
+  %t149 = insertvalue { ptr, i64 } undef, ptr %t148, 0
+  %t150 = insertvalue { ptr, i64 } %t149, i64 1, 1
+  %t151 = call i1 @pt_tis(ptr %t145, ptr %t146, i32 %t147, { ptr, i64 } %t150)
+  br i1 %t151, label %L49_then, label %L50_else
+L49_then:
+  %t152 = load i32, ptr %jb.addr
+  %t153 = add i32 %t152, 1
+  store i32 %t153, ptr %c.addr
+  store i32 0, ptr %d.addr
+  store i32 0, ptr %done.addr
+  br label %L52_wcond
+L52_wcond:
+  %t154 = load ptr, ptr %t.addr
+  %t155 = load i32, ptr %c.addr
+  %t156 = call i32 @pt_kind(ptr %t154, i32 %t155)
+  %t157 = icmp ne i32 %t156, 4
+  br i1 %t157, label %L55_sc_rhs, label %L56_sc_short
+L55_sc_rhs:
+  %t158 = load i32, ptr %done.addr
+  %t159 = icmp eq i32 %t158, 0
+  br label %L57_sc_end
+L56_sc_short:
+  br label %L57_sc_end
+L57_sc_end:
+  %t160 = phi i1 [ %t159, %L55_sc_rhs ], [ false, %L56_sc_short ]
+  br i1 %t160, label %L53_wbody, label %L54_wend
+L53_wbody:
+  %t161 = load ptr, ptr %src.addr
+  %t162 = load ptr, ptr %t.addr
+  %t163 = load i32, ptr %c.addr
+  %t164 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.11, i64 0, i64 0
+  %t165 = insertvalue { ptr, i64 } undef, ptr %t164, 0
+  %t166 = insertvalue { ptr, i64 } %t165, i64 1, 1
+  %t167 = call i1 @pt_tis(ptr %t161, ptr %t162, i32 %t163, { ptr, i64 } %t166)
+  br i1 %t167, label %L58_then, label %L59_else
 L58_then:
-  %t238 = load ptr, ptr %out.addr
-  %t239 = load i32, ptr %o.addr
-  %t240 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.17, i64 0, i64 0
-  %t241 = insertvalue { ptr, i64 } undef, ptr %t240, 0
-  %t242 = insertvalue { ptr, i64 } %t241, i64 1, 1
-  %t243 = call i32 @pt_str(ptr %t238, i32 %t239, { ptr, i64 } %t242)
-  store i32 %t243, ptr %o.addr
-  %t244 = load i32, ptr %j.addr
-  %t245 = add i32 %t244, 1
-  store i32 %t245, ptr %j.addr
-  br label %L61_wcond
-L61_wcond:
-  %t246 = load ptr, ptr %src.addr
-  %t247 = load ptr, ptr %t.addr
-  %t248 = load i32, ptr %j.addr
-  %t249 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.18, i64 0, i64 0
-  %t250 = insertvalue { ptr, i64 } undef, ptr %t249, 0
-  %t251 = insertvalue { ptr, i64 } %t250, i64 1, 1
-  %t252 = call i1 @pt_tis(ptr %t246, ptr %t247, i32 %t248, { ptr, i64 } %t251)
-  %t253 = xor i1 %t252, true
-  br i1 %t253, label %L64_sc_rhs, label %L65_sc_short
-L64_sc_rhs:
-  %t254 = load ptr, ptr %t.addr
-  %t255 = load i32, ptr %j.addr
-  %t256 = call i32 @pt_kind(ptr %t254, i32 %t255)
-  %t257 = icmp ne i32 %t256, 4
-  br label %L66_sc_end
-L65_sc_short:
-  br label %L66_sc_end
-L66_sc_end:
-  %t258 = phi i1 [ %t257, %L64_sc_rhs ], [ false, %L65_sc_short ]
-  br i1 %t258, label %L62_wbody, label %L63_wend
-L62_wbody:
-  %t259 = load ptr, ptr %out.addr
-  %t260 = load i32, ptr %o.addr
-  %t261 = load ptr, ptr %src.addr
-  %t262 = load ptr, ptr %t.addr
-  %t263 = load i32, ptr %j.addr
-  %t264 = call i64 @pt_ty(ptr %t259, i32 %t260, ptr %t261, ptr %t262, i32 %t263)
-  store i64 %t264, ptr %r2.addr
-  %t265 = load i64, ptr %r2.addr
-  %t267 = icmp eq i64 4294967296, 0
-  br i1 %t267, label %L68_dtrap, label %L67_dok
-L68_dtrap:
-  call void @__loment_abort()
-  unreachable
-L67_dok:
-  %t266 = urem i64 %t265, 4294967296
-  br label %L69_dend
-L69_dend:
-  %t268 = trunc i64 %t266 to i32
-  store i32 %t268, ptr %o.addr
-  %t269 = load i64, ptr %r2.addr
-  %t271 = icmp eq i64 4294967296, 0
-  br i1 %t271, label %L71_dtrap, label %L70_dok
-L71_dtrap:
-  call void @__loment_abort()
-  unreachable
-L70_dok:
-  %t270 = udiv i64 %t269, 4294967296
-  br label %L72_dend
-L72_dend:
-  %t272 = trunc i64 %t270 to i32
-  store i32 %t272, ptr %j.addr
-  %t273 = load ptr, ptr %src.addr
-  %t274 = load ptr, ptr %t.addr
-  %t275 = load i32, ptr %j.addr
-  %t276 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.19, i64 0, i64 0
-  %t277 = insertvalue { ptr, i64 } undef, ptr %t276, 0
-  %t278 = insertvalue { ptr, i64 } %t277, i64 1, 1
-  %t279 = call i1 @pt_tis(ptr %t273, ptr %t274, i32 %t275, { ptr, i64 } %t278)
-  br i1 %t279, label %L73_then, label %L74_else
+  %t168 = load i32, ptr %d.addr
+  %t169 = add i32 %t168, 1
+  store i32 %t169, ptr %d.addr
+  br label %L60_end
+L59_else:
+  %t170 = load ptr, ptr %src.addr
+  %t171 = load ptr, ptr %t.addr
+  %t172 = load i32, ptr %c.addr
+  %t173 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.12, i64 0, i64 0
+  %t174 = insertvalue { ptr, i64 } undef, ptr %t173, 0
+  %t175 = insertvalue { ptr, i64 } %t174, i64 1, 1
+  %t176 = call i1 @pt_tis(ptr %t170, ptr %t171, i32 %t172, { ptr, i64 } %t175)
+  br i1 %t176, label %L61_then, label %L62_else
+L61_then:
+  %t177 = load i32, ptr %d.addr
+  %t178 = icmp eq i32 %t177, 0
+  br i1 %t178, label %L64_then, label %L65_else
+L64_then:
+  store i32 1, ptr %done.addr
+  br label %L66_end
+L65_else:
+  %t179 = load i32, ptr %d.addr
+  %t180 = sub i32 %t179, 1
+  store i32 %t180, ptr %d.addr
+  br label %L66_end
+L66_end:
+  br label %L63_end
+L62_else:
+  %t181 = load ptr, ptr %src.addr
+  %t182 = load ptr, ptr %t.addr
+  %t183 = load i32, ptr %c.addr
+  %t184 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.13, i64 0, i64 0
+  %t185 = insertvalue { ptr, i64 } undef, ptr %t184, 0
+  %t186 = insertvalue { ptr, i64 } %t185, i64 1, 1
+  %t187 = call i1 @pt_tis(ptr %t181, ptr %t182, i32 %t183, { ptr, i64 } %t186)
+  br i1 %t187, label %L67_sc_rhs, label %L68_sc_short
+L67_sc_rhs:
+  %t188 = load i32, ptr %d.addr
+  %t189 = icmp eq i32 %t188, 0
+  br label %L69_sc_end
+L68_sc_short:
+  br label %L69_sc_end
+L69_sc_end:
+  %t190 = phi i1 [ %t189, %L67_sc_rhs ], [ false, %L68_sc_short ]
+  br i1 %t190, label %L70_then, label %L71_else
+L70_then:
+  store i32 1, ptr %sep.addr
+  br label %L72_end
+L71_else:
+  br label %L72_end
+L72_end:
+  br label %L63_end
+L63_end:
+  br label %L60_end
+L60_end:
+  %t191 = load i32, ptr %done.addr
+  %t192 = icmp eq i32 %t191, 0
+  br i1 %t192, label %L73_then, label %L74_else
 L73_then:
-  %t280 = load ptr, ptr %out.addr
-  %t281 = load i32, ptr %o.addr
-  %t282 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty.20, i64 0, i64 0
-  %t283 = insertvalue { ptr, i64 } undef, ptr %t282, 0
-  %t284 = insertvalue { ptr, i64 } %t283, i64 2, 1
-  %t285 = call i32 @pt_str(ptr %t280, i32 %t281, { ptr, i64 } %t284)
-  store i32 %t285, ptr %o.addr
-  %t286 = load i32, ptr %j.addr
-  %t287 = add i32 %t286, 1
-  store i32 %t287, ptr %j.addr
+  %t193 = load i32, ptr %c.addr
+  %t194 = add i32 %t193, 1
+  store i32 %t194, ptr %c.addr
   br label %L75_end
 L74_else:
   br label %L75_end
 L75_end:
-  br label %L61_wcond
-L63_wend:
-  %t288 = load i32, ptr %j.addr
-  %t289 = add i32 %t288, 1
-  store i32 %t289, ptr %j.addr
-  %t290 = load ptr, ptr %out.addr
-  %t291 = load i32, ptr %o.addr
-  %t292 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.21, i64 0, i64 0
-  %t293 = insertvalue { ptr, i64 } undef, ptr %t292, 0
-  %t294 = insertvalue { ptr, i64 } %t293, i64 1, 1
-  %t295 = call i32 @pt_str(ptr %t290, i32 %t291, { ptr, i64 } %t294)
-  store i32 %t295, ptr %o.addr
-  br label %L60_end
-L59_else:
-  br label %L60_end
-L60_end:
-  %t296 = load i32, ptr %j.addr
-  %t297 = zext i32 %t296 to i64
-  %t298 = mul i64 %t297, 4294967296
-  %t299 = load i32, ptr %o.addr
-  %t300 = zext i32 %t299 to i64
-  %t301 = add i64 %t298, %t300
-  ret i64 %t301
+  br label %L52_wcond
+L54_wend:
+  br label %L51_end
+L50_else:
+  br label %L51_end
+L51_end:
+  %t195 = load i32, ptr %sep.addr
+  %t196 = icmp eq i32 %t195, 0
+  br i1 %t196, label %L76_sc_rhs, label %L77_sc_short
+L76_sc_rhs:
+  %t197 = load ptr, ptr %src.addr
+  %t198 = load ptr, ptr %t.addr
+  %t199 = load i32, ptr %jb.addr
+  %t200 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.14, i64 0, i64 0
+  %t201 = insertvalue { ptr, i64 } undef, ptr %t200, 0
+  %t202 = insertvalue { ptr, i64 } %t201, i64 1, 1
+  %t203 = call i1 @pt_tis(ptr %t197, ptr %t198, i32 %t199, { ptr, i64 } %t202)
+  br label %L78_sc_end
+L77_sc_short:
+  br label %L78_sc_end
+L78_sc_end:
+  %t204 = phi i1 [ %t203, %L76_sc_rhs ], [ false, %L77_sc_short ]
+  br i1 %t204, label %L79_then, label %L80_else
+L79_then:
+  %t205 = load i32, ptr %mf.addr
+  %t206 = icmp eq i32 %t205, 1
+  br i1 %t206, label %L82_then, label %L83_else
+L82_then:
+  %t207 = load ptr, ptr %out.addr
+  %t208 = load i32, ptr %o.addr
+  %t209 = getelementptr inbounds [4 x i8], ptr @.str.pt_ty.15, i64 0, i64 0
+  %t210 = insertvalue { ptr, i64 } undef, ptr %t209, 0
+  %t211 = insertvalue { ptr, i64 } %t210, i64 4, 1
+  %t212 = call i32 @pt_str(ptr %t207, i32 %t208, { ptr, i64 } %t211)
+  store i32 %t212, ptr %o.addr
+  br label %L84_end
+L83_else:
+  br label %L84_end
+L84_end:
+  %t213 = load ptr, ptr %out.addr
+  %t214 = load i32, ptr %o.addr
+  %t215 = load ptr, ptr %src.addr
+  %t216 = load ptr, ptr %t.addr
+  %t217 = load i32, ptr %jb.addr
+  %t218 = call i64 @pt_ty(ptr %t213, i32 %t214, ptr %t215, ptr %t216, i32 %t217)
+  store i64 %t218, ptr %rs.addr
+  %t219 = load i64, ptr %rs.addr
+  %t221 = icmp eq i64 4294967296, 0
+  br i1 %t221, label %L86_dtrap, label %L85_dok
+L86_dtrap:
+  call void @__loment_abort()
+  unreachable
+L85_dok:
+  %t220 = urem i64 %t219, 4294967296
+  br label %L87_dend
+L87_dend:
+  %t222 = trunc i64 %t220 to i32
+  store i32 %t222, ptr %o.addr
+  %t223 = load i64, ptr %rs.addr
+  %t225 = icmp eq i64 4294967296, 0
+  br i1 %t225, label %L89_dtrap, label %L88_dok
+L89_dtrap:
+  call void @__loment_abort()
+  unreachable
+L88_dok:
+  %t224 = udiv i64 %t223, 4294967296
+  br label %L90_dend
+L90_dend:
+  %t226 = trunc i64 %t224 to i32
+  store i32 %t226, ptr %j.addr
+  %t227 = load i32, ptr %j.addr
+  %t228 = zext i32 %t227 to i64
+  %t229 = mul i64 %t228, 4294967296
+  %t230 = load i32, ptr %o.addr
+  %t231 = zext i32 %t230 to i64
+  %t232 = add i64 %t229, %t231
+  ret i64 %t232
+L80_else:
+  br label %L81_end
+L81_end:
+  %t233 = load ptr, ptr %out.addr
+  %t234 = load i32, ptr %o.addr
+  %t235 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.16, i64 0, i64 0
+  %t236 = insertvalue { ptr, i64 } undef, ptr %t235, 0
+  %t237 = insertvalue { ptr, i64 } %t236, i64 1, 1
+  %t238 = call i32 @pt_str(ptr %t233, i32 %t234, { ptr, i64 } %t237)
+  store i32 %t238, ptr %o.addr
+  %t239 = load i32, ptr %mf.addr
+  %t240 = icmp eq i32 %t239, 1
+  br i1 %t240, label %L91_then, label %L92_else
+L91_then:
+  %t241 = load ptr, ptr %out.addr
+  %t242 = load i32, ptr %o.addr
+  %t243 = getelementptr inbounds [4 x i8], ptr @.str.pt_ty.17, i64 0, i64 0
+  %t244 = insertvalue { ptr, i64 } undef, ptr %t243, 0
+  %t245 = insertvalue { ptr, i64 } %t244, i64 4, 1
+  %t246 = call i32 @pt_str(ptr %t241, i32 %t242, { ptr, i64 } %t245)
+  store i32 %t246, ptr %o.addr
+  br label %L93_end
+L92_else:
+  br label %L93_end
+L93_end:
+  %t247 = load i32, ptr %rg.addr
+  %t248 = icmp eq i32 %t247, 1
+  br i1 %t248, label %L94_then, label %L95_else
+L94_then:
+  %t249 = load ptr, ptr %out.addr
+  %t250 = load i32, ptr %o.addr
+  %t251 = load ptr, ptr %src.addr
+  %t252 = load ptr, ptr %t.addr
+  %t253 = load i32, ptr %rt.addr
+  %t254 = call i32 @pt_off(ptr %t252, i32 %t253)
+  %t255 = load ptr, ptr %t.addr
+  %t256 = load i32, ptr %rt.addr
+  %t257 = call i32 @pt_tlen(ptr %t255, i32 %t256)
+  %t258 = call i32 @pt_mem(ptr %t249, i32 %t250, ptr %t251, i32 %t254, i32 %t257)
+  store i32 %t258, ptr %o.addr
+  %t259 = load ptr, ptr %out.addr
+  %t260 = load i32, ptr %o.addr
+  %t261 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.18, i64 0, i64 0
+  %t262 = insertvalue { ptr, i64 } undef, ptr %t261, 0
+  %t263 = insertvalue { ptr, i64 } %t262, i64 1, 1
+  %t264 = call i32 @pt_str(ptr %t259, i32 %t260, { ptr, i64 } %t263)
+  store i32 %t264, ptr %o.addr
+  br label %L96_end
+L95_else:
+  br label %L96_end
+L96_end:
+  %t265 = load ptr, ptr %out.addr
+  %t266 = load i32, ptr %o.addr
+  %t267 = load ptr, ptr %src.addr
+  %t268 = load ptr, ptr %t.addr
+  %t269 = load i32, ptr %jb.addr
+  %t270 = call i64 @pt_ty(ptr %t265, i32 %t266, ptr %t267, ptr %t268, i32 %t269)
+  store i64 %t270, ptr %rb.addr
+  %t271 = load i64, ptr %rb.addr
+  %t273 = icmp eq i64 4294967296, 0
+  br i1 %t273, label %L98_dtrap, label %L97_dok
+L98_dtrap:
+  call void @__loment_abort()
+  unreachable
+L97_dok:
+  %t272 = urem i64 %t271, 4294967296
+  br label %L99_dend
+L99_dend:
+  %t274 = trunc i64 %t272 to i32
+  store i32 %t274, ptr %o.addr
+  %t275 = load i64, ptr %rb.addr
+  %t277 = icmp eq i64 4294967296, 0
+  br i1 %t277, label %L101_dtrap, label %L100_dok
+L101_dtrap:
+  call void @__loment_abort()
+  unreachable
+L100_dok:
+  %t276 = udiv i64 %t275, 4294967296
+  br label %L102_dend
+L102_dend:
+  %t278 = trunc i64 %t276 to i32
+  store i32 %t278, ptr %j.addr
+  %t279 = load i32, ptr %j.addr
+  %t280 = zext i32 %t279 to i64
+  %t281 = mul i64 %t280, 4294967296
+  %t282 = load i32, ptr %o.addr
+  %t283 = zext i32 %t282 to i64
+  %t284 = add i64 %t281, %t283
+  ret i64 %t284
+L35_else:
+  br label %L36_end
+L36_end:
+  %t285 = load ptr, ptr %src.addr
+  %t286 = load ptr, ptr %t.addr
+  %t287 = load i32, ptr %j.addr
+  %t288 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty.19, i64 0, i64 0
+  %t289 = insertvalue { ptr, i64 } undef, ptr %t288, 0
+  %t290 = insertvalue { ptr, i64 } %t289, i64 3, 1
+  %t291 = call i1 @pt_tis(ptr %t285, ptr %t286, i32 %t287, { ptr, i64 } %t290)
+  br i1 %t291, label %L103_sc_rhs, label %L104_sc_short
+L103_sc_rhs:
+  %t292 = load ptr, ptr %src.addr
+  %t293 = load ptr, ptr %t.addr
+  %t294 = load i32, ptr %j.addr
+  %t295 = add i32 %t294, 1
+  %t296 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.20, i64 0, i64 0
+  %t297 = insertvalue { ptr, i64 } undef, ptr %t296, 0
+  %t298 = insertvalue { ptr, i64 } %t297, i64 1, 1
+  %t299 = call i1 @pt_tis(ptr %t292, ptr %t293, i32 %t295, { ptr, i64 } %t298)
+  br label %L105_sc_end
+L104_sc_short:
+  br label %L105_sc_end
+L105_sc_end:
+  %t300 = phi i1 [ %t299, %L103_sc_rhs ], [ false, %L104_sc_short ]
+  br i1 %t300, label %L106_then, label %L107_else
+L106_then:
+  %t301 = load ptr, ptr %out.addr
+  %t302 = load i32, ptr %o.addr
+  %t303 = getelementptr inbounds [5 x i8], ptr @.str.pt_ty.21, i64 0, i64 0
+  %t304 = insertvalue { ptr, i64 } undef, ptr %t303, 0
+  %t305 = insertvalue { ptr, i64 } %t304, i64 5, 1
+  %t306 = call i32 @pt_str(ptr %t301, i32 %t302, { ptr, i64 } %t305)
+  store i32 %t306, ptr %o.addr
+  %t307 = load ptr, ptr %out.addr
+  %t308 = load i32, ptr %o.addr
+  %t309 = load ptr, ptr %src.addr
+  %t310 = load ptr, ptr %t.addr
+  %t311 = load i32, ptr %j.addr
+  %t312 = add i32 %t311, 2
+  %t313 = call i64 @pt_ty(ptr %t307, i32 %t308, ptr %t309, ptr %t310, i32 %t312)
+  store i64 %t313, ptr %r0.addr
+  %t314 = load i64, ptr %r0.addr
+  %t316 = icmp eq i64 4294967296, 0
+  br i1 %t316, label %L110_dtrap, label %L109_dok
+L110_dtrap:
+  call void @__loment_abort()
+  unreachable
+L109_dok:
+  %t315 = urem i64 %t314, 4294967296
+  br label %L111_dend
+L111_dend:
+  %t317 = trunc i64 %t315 to i32
+  store i32 %t317, ptr %o.addr
+  %t318 = load i64, ptr %r0.addr
+  %t320 = icmp eq i64 4294967296, 0
+  br i1 %t320, label %L113_dtrap, label %L112_dok
+L113_dtrap:
+  call void @__loment_abort()
+  unreachable
+L112_dok:
+  %t319 = udiv i64 %t318, 4294967296
+  br label %L114_dend
+L114_dend:
+  %t321 = trunc i64 %t319 to i32
+  store i32 %t321, ptr %j.addr
+  %t322 = load ptr, ptr %out.addr
+  %t323 = load i32, ptr %o.addr
+  %t324 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.22, i64 0, i64 0
+  %t325 = insertvalue { ptr, i64 } undef, ptr %t324, 0
+  %t326 = insertvalue { ptr, i64 } %t325, i64 1, 1
+  %t327 = call i32 @pt_str(ptr %t322, i32 %t323, { ptr, i64 } %t326)
+  store i32 %t327, ptr %o.addr
+  %t328 = load i32, ptr %j.addr
+  %t329 = add i32 %t328, 1
+  store i32 %t329, ptr %j.addr
+  %t330 = load i32, ptr %j.addr
+  %t331 = zext i32 %t330 to i64
+  %t332 = mul i64 %t331, 4294967296
+  %t333 = load i32, ptr %o.addr
+  %t334 = zext i32 %t333 to i64
+  %t335 = add i64 %t332, %t334
+  ret i64 %t335
+L107_else:
+  br label %L108_end
+L108_end:
+  %t336 = load ptr, ptr %src.addr
+  %t337 = load ptr, ptr %t.addr
+  %t338 = load i32, ptr %j.addr
+  %t339 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.23, i64 0, i64 0
+  %t340 = insertvalue { ptr, i64 } undef, ptr %t339, 0
+  %t341 = insertvalue { ptr, i64 } %t340, i64 1, 1
+  %t342 = call i1 @pt_tis(ptr %t336, ptr %t337, i32 %t338, { ptr, i64 } %t341)
+  br i1 %t342, label %L115_then, label %L116_else
+L115_then:
+  %t343 = load ptr, ptr %out.addr
+  %t344 = load i32, ptr %o.addr
+  %t345 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.24, i64 0, i64 0
+  %t346 = insertvalue { ptr, i64 } undef, ptr %t345, 0
+  %t347 = insertvalue { ptr, i64 } %t346, i64 1, 1
+  %t348 = call i32 @pt_str(ptr %t343, i32 %t344, { ptr, i64 } %t347)
+  store i32 %t348, ptr %o.addr
+  %t349 = load ptr, ptr %out.addr
+  %t350 = load i32, ptr %o.addr
+  %t351 = load ptr, ptr %src.addr
+  %t352 = load ptr, ptr %t.addr
+  %t353 = load i32, ptr %j.addr
+  %t354 = add i32 %t353, 1
+  %t355 = call i64 @pt_ty(ptr %t349, i32 %t350, ptr %t351, ptr %t352, i32 %t354)
+  store i64 %t355, ptr %r1.addr
+  %t356 = load i64, ptr %r1.addr
+  %t358 = icmp eq i64 4294967296, 0
+  br i1 %t358, label %L119_dtrap, label %L118_dok
+L119_dtrap:
+  call void @__loment_abort()
+  unreachable
+L118_dok:
+  %t357 = urem i64 %t356, 4294967296
+  br label %L120_dend
+L120_dend:
+  %t359 = trunc i64 %t357 to i32
+  store i32 %t359, ptr %o.addr
+  %t360 = load i64, ptr %r1.addr
+  %t362 = icmp eq i64 4294967296, 0
+  br i1 %t362, label %L122_dtrap, label %L121_dok
+L122_dtrap:
+  call void @__loment_abort()
+  unreachable
+L121_dok:
+  %t361 = udiv i64 %t360, 4294967296
+  br label %L123_dend
+L123_dend:
+  %t363 = trunc i64 %t361 to i32
+  store i32 %t363, ptr %j.addr
+  %t364 = load ptr, ptr %src.addr
+  %t365 = load ptr, ptr %t.addr
+  %t366 = load i32, ptr %j.addr
+  %t367 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.25, i64 0, i64 0
+  %t368 = insertvalue { ptr, i64 } undef, ptr %t367, 0
+  %t369 = insertvalue { ptr, i64 } %t368, i64 1, 1
+  %t370 = call i1 @pt_tis(ptr %t364, ptr %t365, i32 %t366, { ptr, i64 } %t369)
+  br i1 %t370, label %L124_then, label %L125_else
+L124_then:
+  %t371 = load ptr, ptr %out.addr
+  %t372 = load i32, ptr %o.addr
+  %t373 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty.26, i64 0, i64 0
+  %t374 = insertvalue { ptr, i64 } undef, ptr %t373, 0
+  %t375 = insertvalue { ptr, i64 } %t374, i64 2, 1
+  %t376 = call i32 @pt_str(ptr %t371, i32 %t372, { ptr, i64 } %t375)
+  store i32 %t376, ptr %o.addr
+  %t377 = load ptr, ptr %out.addr
+  %t378 = load i32, ptr %o.addr
+  %t379 = load ptr, ptr %src.addr
+  %t380 = load ptr, ptr %t.addr
+  %t381 = load i32, ptr %j.addr
+  %t382 = add i32 %t381, 1
+  %t383 = call i32 @pt_num(ptr %t377, i32 %t378, ptr %t379, ptr %t380, i32 %t382)
+  store i32 %t383, ptr %o.addr
+  %t384 = load i32, ptr %j.addr
+  %t385 = add i32 %t384, 2
+  store i32 %t385, ptr %j.addr
+  br label %L126_end
+L125_else:
+  br label %L126_end
+L126_end:
+  %t386 = load ptr, ptr %out.addr
+  %t387 = load i32, ptr %o.addr
+  %t388 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.27, i64 0, i64 0
+  %t389 = insertvalue { ptr, i64 } undef, ptr %t388, 0
+  %t390 = insertvalue { ptr, i64 } %t389, i64 1, 1
+  %t391 = call i32 @pt_str(ptr %t386, i32 %t387, { ptr, i64 } %t390)
+  store i32 %t391, ptr %o.addr
+  %t392 = load i32, ptr %j.addr
+  %t393 = add i32 %t392, 1
+  store i32 %t393, ptr %j.addr
+  %t394 = load i32, ptr %j.addr
+  %t395 = zext i32 %t394 to i64
+  %t396 = mul i64 %t395, 4294967296
+  %t397 = load i32, ptr %o.addr
+  %t398 = zext i32 %t397 to i64
+  %t399 = add i64 %t396, %t398
+  ret i64 %t399
+L116_else:
+  br label %L117_end
+L117_end:
+  %t400 = load ptr, ptr %out.addr
+  %t401 = load i32, ptr %o.addr
+  %t402 = load ptr, ptr %src.addr
+  %t403 = load ptr, ptr %t.addr
+  %t404 = load i32, ptr %j.addr
+  %t405 = call i32 @pt_off(ptr %t403, i32 %t404)
+  %t406 = load ptr, ptr %t.addr
+  %t407 = load i32, ptr %j.addr
+  %t408 = call i32 @pt_tlen(ptr %t406, i32 %t407)
+  %t409 = call i32 @pt_mem(ptr %t400, i32 %t401, ptr %t402, i32 %t405, i32 %t408)
+  store i32 %t409, ptr %o.addr
+  %t410 = load i32, ptr %j.addr
+  %t411 = add i32 %t410, 1
+  store i32 %t411, ptr %j.addr
+  %t412 = load ptr, ptr %src.addr
+  %t413 = load ptr, ptr %t.addr
+  %t414 = load i32, ptr %j.addr
+  %t415 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.28, i64 0, i64 0
+  %t416 = insertvalue { ptr, i64 } undef, ptr %t415, 0
+  %t417 = insertvalue { ptr, i64 } %t416, i64 1, 1
+  %t418 = call i1 @pt_tis(ptr %t412, ptr %t413, i32 %t414, { ptr, i64 } %t417)
+  br i1 %t418, label %L127_then, label %L128_else
+L127_then:
+  %t419 = load ptr, ptr %out.addr
+  %t420 = load i32, ptr %o.addr
+  %t421 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.29, i64 0, i64 0
+  %t422 = insertvalue { ptr, i64 } undef, ptr %t421, 0
+  %t423 = insertvalue { ptr, i64 } %t422, i64 1, 1
+  %t424 = call i32 @pt_str(ptr %t419, i32 %t420, { ptr, i64 } %t423)
+  store i32 %t424, ptr %o.addr
+  %t425 = load i32, ptr %j.addr
+  %t426 = add i32 %t425, 1
+  store i32 %t426, ptr %j.addr
+  br label %L130_wcond
+L130_wcond:
+  %t427 = load ptr, ptr %src.addr
+  %t428 = load ptr, ptr %t.addr
+  %t429 = load i32, ptr %j.addr
+  %t430 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.30, i64 0, i64 0
+  %t431 = insertvalue { ptr, i64 } undef, ptr %t430, 0
+  %t432 = insertvalue { ptr, i64 } %t431, i64 1, 1
+  %t433 = call i1 @pt_tis(ptr %t427, ptr %t428, i32 %t429, { ptr, i64 } %t432)
+  %t434 = xor i1 %t433, true
+  br i1 %t434, label %L133_sc_rhs, label %L134_sc_short
+L133_sc_rhs:
+  %t435 = load ptr, ptr %t.addr
+  %t436 = load i32, ptr %j.addr
+  %t437 = call i32 @pt_kind(ptr %t435, i32 %t436)
+  %t438 = icmp ne i32 %t437, 4
+  br label %L135_sc_end
+L134_sc_short:
+  br label %L135_sc_end
+L135_sc_end:
+  %t439 = phi i1 [ %t438, %L133_sc_rhs ], [ false, %L134_sc_short ]
+  br i1 %t439, label %L131_wbody, label %L132_wend
+L131_wbody:
+  %t440 = load ptr, ptr %out.addr
+  %t441 = load i32, ptr %o.addr
+  %t442 = load ptr, ptr %src.addr
+  %t443 = load ptr, ptr %t.addr
+  %t444 = load i32, ptr %j.addr
+  %t445 = call i64 @pt_ty(ptr %t440, i32 %t441, ptr %t442, ptr %t443, i32 %t444)
+  store i64 %t445, ptr %r2.addr
+  %t446 = load i64, ptr %r2.addr
+  %t448 = icmp eq i64 4294967296, 0
+  br i1 %t448, label %L137_dtrap, label %L136_dok
+L137_dtrap:
+  call void @__loment_abort()
+  unreachable
+L136_dok:
+  %t447 = urem i64 %t446, 4294967296
+  br label %L138_dend
+L138_dend:
+  %t449 = trunc i64 %t447 to i32
+  store i32 %t449, ptr %o.addr
+  %t450 = load i64, ptr %r2.addr
+  %t452 = icmp eq i64 4294967296, 0
+  br i1 %t452, label %L140_dtrap, label %L139_dok
+L140_dtrap:
+  call void @__loment_abort()
+  unreachable
+L139_dok:
+  %t451 = udiv i64 %t450, 4294967296
+  br label %L141_dend
+L141_dend:
+  %t453 = trunc i64 %t451 to i32
+  store i32 %t453, ptr %j.addr
+  %t454 = load ptr, ptr %src.addr
+  %t455 = load ptr, ptr %t.addr
+  %t456 = load i32, ptr %j.addr
+  %t457 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.31, i64 0, i64 0
+  %t458 = insertvalue { ptr, i64 } undef, ptr %t457, 0
+  %t459 = insertvalue { ptr, i64 } %t458, i64 1, 1
+  %t460 = call i1 @pt_tis(ptr %t454, ptr %t455, i32 %t456, { ptr, i64 } %t459)
+  br i1 %t460, label %L142_then, label %L143_else
+L142_then:
+  %t461 = load ptr, ptr %out.addr
+  %t462 = load i32, ptr %o.addr
+  %t463 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty.32, i64 0, i64 0
+  %t464 = insertvalue { ptr, i64 } undef, ptr %t463, 0
+  %t465 = insertvalue { ptr, i64 } %t464, i64 2, 1
+  %t466 = call i32 @pt_str(ptr %t461, i32 %t462, { ptr, i64 } %t465)
+  store i32 %t466, ptr %o.addr
+  %t467 = load i32, ptr %j.addr
+  %t468 = add i32 %t467, 1
+  store i32 %t468, ptr %j.addr
+  br label %L144_end
+L143_else:
+  br label %L144_end
+L144_end:
+  br label %L130_wcond
+L132_wend:
+  %t469 = load i32, ptr %j.addr
+  %t470 = add i32 %t469, 1
+  store i32 %t470, ptr %j.addr
+  %t471 = load ptr, ptr %out.addr
+  %t472 = load i32, ptr %o.addr
+  %t473 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty.33, i64 0, i64 0
+  %t474 = insertvalue { ptr, i64 } undef, ptr %t473, 0
+  %t475 = insertvalue { ptr, i64 } %t474, i64 1, 1
+  %t476 = call i32 @pt_str(ptr %t471, i32 %t472, { ptr, i64 } %t475)
+  store i32 %t476, ptr %o.addr
+  br label %L129_end
+L128_else:
+  br label %L129_end
+L129_end:
+  %t477 = load i32, ptr %j.addr
+  %t478 = zext i32 %t477 to i64
+  %t479 = mul i64 %t478, 4294967296
+  %t480 = load i32, ptr %o.addr
+  %t481 = zext i32 %t480 to i64
+  %t482 = add i64 %t479, %t481
+  ret i64 %t482
 }
 ; pt_tkey -> u32
 define i32 @pt_tkey(ptr %sc, i32 %i) {
@@ -170655,6 +171041,16 @@ entry:
   %ffirst.addr = alloca i32
   %rp.addr = alloca i64
   %rr.addr = alloca i64
+  %jb.addr = alloca i32
+  %mf.addr = alloca i32
+  %rg.addr = alloca i32
+  %rt.addr = alloca i32
+  %sep.addr = alloca i32
+  %c.addr = alloca i32
+  %d.addr = alloca i32
+  %done.addr = alloca i32
+  %rs.addr = alloca i64
+  %rb.addr = alloca i64
   %k.addr = alloca i32
   %r0.addr = alloca i64
   %r1.addr = alloca i64
@@ -170862,409 +171258,767 @@ L9_end:
 L2_else:
   br label %L3_end
 L3_end:
-  %t110 = load ptr, ptr %t.addr
-  %t111 = load i32, ptr %j.addr
-  %t112 = call i32 @pt_kind(ptr %t110, i32 %t111)
-  %t113 = icmp eq i32 %t112, 0
-  br i1 %t113, label %L34_sc_rhs, label %L35_sc_short
-L34_sc_rhs:
-  %t114 = load ptr, ptr %unit.addr
-  %t115 = load ptr, ptr %t.addr
-  %t116 = load i32, ptr %j.addr
-  %t117 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty_sub.7, i64 0, i64 0
-  %t118 = insertvalue { ptr, i64 } undef, ptr %t117, 0
-  %t119 = insertvalue { ptr, i64 } %t118, i64 3, 1
-  %t120 = call i1 @pt_tis(ptr %t114, ptr %t115, i32 %t116, { ptr, i64 } %t119)
-  %t121 = xor i1 %t120, true
-  br label %L36_sc_end
-L35_sc_short:
-  br label %L36_sc_end
-L36_sc_end:
-  %t122 = phi i1 [ %t121, %L34_sc_rhs ], [ false, %L35_sc_short ]
-  br i1 %t122, label %L37_then, label %L38_else
+  %t110 = load ptr, ptr %unit.addr
+  %t111 = load ptr, ptr %t.addr
+  %t112 = load i32, ptr %j.addr
+  %t113 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.7, i64 0, i64 0
+  %t114 = insertvalue { ptr, i64 } undef, ptr %t113, 0
+  %t115 = insertvalue { ptr, i64 } %t114, i64 1, 1
+  %t116 = call i1 @pt_tis(ptr %t110, ptr %t111, i32 %t112, { ptr, i64 } %t115)
+  br i1 %t116, label %L34_then, label %L35_else
+L34_then:
+  %t117 = load i32, ptr %j.addr
+  %t118 = add i32 %t117, 1
+  store i32 %t118, ptr %jb.addr
+  store i32 0, ptr %mf.addr
+  %t119 = load ptr, ptr %unit.addr
+  %t120 = load ptr, ptr %t.addr
+  %t121 = load i32, ptr %jb.addr
+  %t122 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty_sub.8, i64 0, i64 0
+  %t123 = insertvalue { ptr, i64 } undef, ptr %t122, 0
+  %t124 = insertvalue { ptr, i64 } %t123, i64 3, 1
+  %t125 = call i1 @pt_tis(ptr %t119, ptr %t120, i32 %t121, { ptr, i64 } %t124)
+  br i1 %t125, label %L37_then, label %L38_else
 L37_then:
-  store i32 0, ptr %k.addr
-  br label %L40_wcond
-L40_wcond:
-  %t123 = load i32, ptr %k.addr
-  %t124 = load i32, ptr %ntp.addr
-  %t125 = icmp ult i32 %t123, %t124
-  br i1 %t125, label %L41_wbody, label %L42_wend
-L41_wbody:
-  %t126 = load ptr, ptr %unit.addr
-  %t127 = load ptr, ptr %t.addr
-  %t128 = load i32, ptr %j.addr
-  %t129 = load i32, ptr %lt.addr
-  %t130 = add i32 %t129, 1
-  %t131 = load i32, ptr %k.addr
-  %t132 = mul i32 %t131, 2
-  %t133 = add i32 %t130, %t132
-  %t134 = call i32 @pt_same(ptr %t126, ptr %t127, i32 %t128, i32 %t133)
-  %t135 = icmp eq i32 %t134, 1
-  br i1 %t135, label %L43_then, label %L44_else
-L43_then:
-  %t136 = load ptr, ptr %out.addr
-  %t137 = load i32, ptr %o.addr
-  %t138 = load ptr, ptr %unit.addr
-  %t139 = load ptr, ptr %t.addr
-  %t140 = load ptr, ptr %ags.addr
-  %t141 = load i32, ptr %k.addr
-  %t142 = mul i32 %t141, 8
-  %t143 = call i32 @load32(ptr %t140, i32 %t142)
-  %t144 = call i64 @pt_ty(ptr %t136, i32 %t137, ptr %t138, ptr %t139, i32 %t143)
-  store i64 %t144, ptr %r0.addr
-  %t145 = load i64, ptr %r0.addr
-  %t147 = icmp eq i64 4294967296, 0
-  br i1 %t147, label %L47_dtrap, label %L46_dok
-L47_dtrap:
-  call void @__loment_abort()
-  unreachable
-L46_dok:
-  %t146 = urem i64 %t145, 4294967296
-  br label %L48_dend
-L48_dend:
-  %t148 = trunc i64 %t146 to i32
-  store i32 %t148, ptr %o.addr
-  %t149 = load i32, ptr %j.addr
-  %t150 = add i32 %t149, 1
-  %t151 = zext i32 %t150 to i64
-  %t152 = mul i64 %t151, 4294967296
-  %t153 = load i32, ptr %o.addr
-  %t154 = zext i32 %t153 to i64
-  %t155 = add i64 %t152, %t154
-  ret i64 %t155
-L44_else:
-  br label %L45_end
-L45_end:
-  %t156 = load i32, ptr %k.addr
-  %t157 = add i32 %t156, 1
-  store i32 %t157, ptr %k.addr
-  br label %L40_wcond
-L42_wend:
+  store i32 1, ptr %mf.addr
+  %t126 = load i32, ptr %jb.addr
+  %t127 = add i32 %t126, 1
+  store i32 %t127, ptr %jb.addr
   br label %L39_end
 L38_else:
   br label %L39_end
 L39_end:
-  %t158 = load ptr, ptr %unit.addr
-  %t159 = load ptr, ptr %t.addr
-  %t160 = load i32, ptr %j.addr
-  %t161 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty_sub.8, i64 0, i64 0
-  %t162 = insertvalue { ptr, i64 } undef, ptr %t161, 0
-  %t163 = insertvalue { ptr, i64 } %t162, i64 3, 1
-  %t164 = call i1 @pt_tis(ptr %t158, ptr %t159, i32 %t160, { ptr, i64 } %t163)
-  br i1 %t164, label %L49_sc_rhs, label %L50_sc_short
-L49_sc_rhs:
-  %t165 = load ptr, ptr %unit.addr
-  %t166 = load ptr, ptr %t.addr
-  %t167 = load i32, ptr %j.addr
-  %t168 = add i32 %t167, 1
-  %t169 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.9, i64 0, i64 0
-  %t170 = insertvalue { ptr, i64 } undef, ptr %t169, 0
-  %t171 = insertvalue { ptr, i64 } %t170, i64 1, 1
-  %t172 = call i1 @pt_tis(ptr %t165, ptr %t166, i32 %t168, { ptr, i64 } %t171)
-  br label %L51_sc_end
-L50_sc_short:
-  br label %L51_sc_end
-L51_sc_end:
-  %t173 = phi i1 [ %t172, %L49_sc_rhs ], [ false, %L50_sc_short ]
-  br i1 %t173, label %L52_then, label %L53_else
-L52_then:
-  %t174 = load ptr, ptr %out.addr
-  %t175 = load i32, ptr %o.addr
-  %t176 = getelementptr inbounds [5 x i8], ptr @.str.pt_ty_sub.10, i64 0, i64 0
-  %t177 = insertvalue { ptr, i64 } undef, ptr %t176, 0
-  %t178 = insertvalue { ptr, i64 } %t177, i64 5, 1
-  %t179 = call i32 @pt_str(ptr %t174, i32 %t175, { ptr, i64 } %t178)
-  store i32 %t179, ptr %o.addr
-  %t180 = load ptr, ptr %out.addr
-  %t181 = load i32, ptr %o.addr
-  %t182 = load ptr, ptr %unit.addr
-  %t183 = load ptr, ptr %t.addr
-  %t184 = load i32, ptr %j.addr
-  %t185 = add i32 %t184, 2
-  %t186 = load i32, ptr %lt.addr
-  %t187 = load i32, ptr %ntp.addr
-  %t188 = load ptr, ptr %ags.addr
-  %t189 = call i64 @pt_ty_sub(ptr %t180, i32 %t181, ptr %t182, ptr %t183, i32 %t185, i32 %t186, i32 %t187, ptr %t188)
-  store i64 %t189, ptr %r1.addr
-  %t190 = load i64, ptr %r1.addr
-  %t192 = icmp eq i64 4294967296, 0
-  br i1 %t192, label %L56_dtrap, label %L55_dok
-L56_dtrap:
-  call void @__loment_abort()
-  unreachable
-L55_dok:
-  %t191 = urem i64 %t190, 4294967296
-  br label %L57_dend
-L57_dend:
-  %t193 = trunc i64 %t191 to i32
-  store i32 %t193, ptr %o.addr
-  %t194 = load i64, ptr %r1.addr
-  %t196 = icmp eq i64 4294967296, 0
-  br i1 %t196, label %L59_dtrap, label %L58_dok
-L59_dtrap:
-  call void @__loment_abort()
-  unreachable
-L58_dok:
-  %t195 = udiv i64 %t194, 4294967296
-  br label %L60_dend
-L60_dend:
-  %t197 = trunc i64 %t195 to i32
-  store i32 %t197, ptr %j.addr
-  %t198 = load ptr, ptr %out.addr
-  %t199 = load i32, ptr %o.addr
-  %t200 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.11, i64 0, i64 0
-  %t201 = insertvalue { ptr, i64 } undef, ptr %t200, 0
-  %t202 = insertvalue { ptr, i64 } %t201, i64 1, 1
-  %t203 = call i32 @pt_str(ptr %t198, i32 %t199, { ptr, i64 } %t202)
-  store i32 %t203, ptr %o.addr
-  %t204 = load i32, ptr %j.addr
-  %t205 = add i32 %t204, 1
-  %t206 = zext i32 %t205 to i64
-  %t207 = mul i64 %t206, 4294967296
-  %t208 = load i32, ptr %o.addr
-  %t209 = zext i32 %t208 to i64
-  %t210 = add i64 %t207, %t209
-  ret i64 %t210
-L53_else:
-  br label %L54_end
-L54_end:
-  %t211 = load ptr, ptr %unit.addr
-  %t212 = load ptr, ptr %t.addr
-  %t213 = load i32, ptr %j.addr
-  %t214 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.12, i64 0, i64 0
-  %t215 = insertvalue { ptr, i64 } undef, ptr %t214, 0
-  %t216 = insertvalue { ptr, i64 } %t215, i64 1, 1
-  %t217 = call i1 @pt_tis(ptr %t211, ptr %t212, i32 %t213, { ptr, i64 } %t216)
-  br i1 %t217, label %L61_then, label %L62_else
+  store i32 0, ptr %rg.addr
+  %t128 = load i32, ptr %jb.addr
+  store i32 %t128, ptr %rt.addr
+  %t129 = load ptr, ptr %t.addr
+  %t130 = load i32, ptr %jb.addr
+  %t131 = call i32 @pt_kind(ptr %t129, i32 %t130)
+  %t132 = icmp eq i32 %t131, 0
+  br i1 %t132, label %L40_sc_rhs, label %L41_sc_short
+L40_sc_rhs:
+  %t133 = load ptr, ptr %t.addr
+  %t134 = load i32, ptr %jb.addr
+  %t135 = add i32 %t134, 1
+  %t136 = call i32 @pt_kind(ptr %t133, i32 %t135)
+  %t137 = icmp eq i32 %t136, 0
+  br i1 %t137, label %L44_sc_short, label %L43_sc_rhs
+L43_sc_rhs:
+  %t138 = load ptr, ptr %unit.addr
+  %t139 = load ptr, ptr %t.addr
+  %t140 = load i32, ptr %jb.addr
+  %t141 = add i32 %t140, 1
+  %t142 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.9, i64 0, i64 0
+  %t143 = insertvalue { ptr, i64 } undef, ptr %t142, 0
+  %t144 = insertvalue { ptr, i64 } %t143, i64 1, 1
+  %t145 = call i1 @pt_tis(ptr %t138, ptr %t139, i32 %t141, { ptr, i64 } %t144)
+  br label %L45_sc_end
+L44_sc_short:
+  br label %L45_sc_end
+L45_sc_end:
+  %t146 = phi i1 [ %t145, %L43_sc_rhs ], [ true, %L44_sc_short ]
+  br label %L42_sc_end
+L41_sc_short:
+  br label %L42_sc_end
+L42_sc_end:
+  %t147 = phi i1 [ %t146, %L45_sc_end ], [ false, %L41_sc_short ]
+  br i1 %t147, label %L46_then, label %L47_else
+L46_then:
+  store i32 1, ptr %rg.addr
+  %t148 = load i32, ptr %jb.addr
+  store i32 %t148, ptr %rt.addr
+  %t149 = load i32, ptr %jb.addr
+  %t150 = add i32 %t149, 1
+  store i32 %t150, ptr %jb.addr
+  br label %L48_end
+L47_else:
+  br label %L48_end
+L48_end:
+  store i32 0, ptr %sep.addr
+  %t151 = load ptr, ptr %unit.addr
+  %t152 = load ptr, ptr %t.addr
+  %t153 = load i32, ptr %jb.addr
+  %t154 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.10, i64 0, i64 0
+  %t155 = insertvalue { ptr, i64 } undef, ptr %t154, 0
+  %t156 = insertvalue { ptr, i64 } %t155, i64 1, 1
+  %t157 = call i1 @pt_tis(ptr %t151, ptr %t152, i32 %t153, { ptr, i64 } %t156)
+  br i1 %t157, label %L49_then, label %L50_else
+L49_then:
+  %t158 = load i32, ptr %jb.addr
+  %t159 = add i32 %t158, 1
+  store i32 %t159, ptr %c.addr
+  store i32 0, ptr %d.addr
+  store i32 0, ptr %done.addr
+  br label %L52_wcond
+L52_wcond:
+  %t160 = load ptr, ptr %t.addr
+  %t161 = load i32, ptr %c.addr
+  %t162 = call i32 @pt_kind(ptr %t160, i32 %t161)
+  %t163 = icmp ne i32 %t162, 4
+  br i1 %t163, label %L55_sc_rhs, label %L56_sc_short
+L55_sc_rhs:
+  %t164 = load i32, ptr %done.addr
+  %t165 = icmp eq i32 %t164, 0
+  br label %L57_sc_end
+L56_sc_short:
+  br label %L57_sc_end
+L57_sc_end:
+  %t166 = phi i1 [ %t165, %L55_sc_rhs ], [ false, %L56_sc_short ]
+  br i1 %t166, label %L53_wbody, label %L54_wend
+L53_wbody:
+  %t167 = load ptr, ptr %unit.addr
+  %t168 = load ptr, ptr %t.addr
+  %t169 = load i32, ptr %c.addr
+  %t170 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.11, i64 0, i64 0
+  %t171 = insertvalue { ptr, i64 } undef, ptr %t170, 0
+  %t172 = insertvalue { ptr, i64 } %t171, i64 1, 1
+  %t173 = call i1 @pt_tis(ptr %t167, ptr %t168, i32 %t169, { ptr, i64 } %t172)
+  br i1 %t173, label %L58_then, label %L59_else
+L58_then:
+  %t174 = load i32, ptr %d.addr
+  %t175 = add i32 %t174, 1
+  store i32 %t175, ptr %d.addr
+  br label %L60_end
+L59_else:
+  %t176 = load ptr, ptr %unit.addr
+  %t177 = load ptr, ptr %t.addr
+  %t178 = load i32, ptr %c.addr
+  %t179 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.12, i64 0, i64 0
+  %t180 = insertvalue { ptr, i64 } undef, ptr %t179, 0
+  %t181 = insertvalue { ptr, i64 } %t180, i64 1, 1
+  %t182 = call i1 @pt_tis(ptr %t176, ptr %t177, i32 %t178, { ptr, i64 } %t181)
+  br i1 %t182, label %L61_then, label %L62_else
 L61_then:
-  %t218 = load ptr, ptr %out.addr
-  %t219 = load i32, ptr %o.addr
-  %t220 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.13, i64 0, i64 0
-  %t221 = insertvalue { ptr, i64 } undef, ptr %t220, 0
-  %t222 = insertvalue { ptr, i64 } %t221, i64 1, 1
-  %t223 = call i32 @pt_str(ptr %t218, i32 %t219, { ptr, i64 } %t222)
-  store i32 %t223, ptr %o.addr
-  %t224 = load ptr, ptr %out.addr
-  %t225 = load i32, ptr %o.addr
-  %t226 = load ptr, ptr %unit.addr
-  %t227 = load ptr, ptr %t.addr
-  %t228 = load i32, ptr %j.addr
-  %t229 = add i32 %t228, 1
-  %t230 = load i32, ptr %lt.addr
-  %t231 = load i32, ptr %ntp.addr
-  %t232 = load ptr, ptr %ags.addr
-  %t233 = call i64 @pt_ty_sub(ptr %t224, i32 %t225, ptr %t226, ptr %t227, i32 %t229, i32 %t230, i32 %t231, ptr %t232)
-  store i64 %t233, ptr %r2.addr
-  %t234 = load i64, ptr %r2.addr
-  %t236 = icmp eq i64 4294967296, 0
-  br i1 %t236, label %L65_dtrap, label %L64_dok
-L65_dtrap:
-  call void @__loment_abort()
-  unreachable
-L64_dok:
-  %t235 = urem i64 %t234, 4294967296
-  br label %L66_dend
-L66_dend:
-  %t237 = trunc i64 %t235 to i32
-  store i32 %t237, ptr %o.addr
-  %t238 = load i64, ptr %r2.addr
-  %t240 = icmp eq i64 4294967296, 0
-  br i1 %t240, label %L68_dtrap, label %L67_dok
-L68_dtrap:
-  call void @__loment_abort()
-  unreachable
-L67_dok:
-  %t239 = udiv i64 %t238, 4294967296
-  br label %L69_dend
-L69_dend:
-  %t241 = trunc i64 %t239 to i32
-  store i32 %t241, ptr %j.addr
-  %t242 = load ptr, ptr %unit.addr
-  %t243 = load ptr, ptr %t.addr
-  %t244 = load i32, ptr %j.addr
-  %t245 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.14, i64 0, i64 0
-  %t246 = insertvalue { ptr, i64 } undef, ptr %t245, 0
-  %t247 = insertvalue { ptr, i64 } %t246, i64 1, 1
-  %t248 = call i1 @pt_tis(ptr %t242, ptr %t243, i32 %t244, { ptr, i64 } %t247)
-  br i1 %t248, label %L70_then, label %L71_else
+  %t183 = load i32, ptr %d.addr
+  %t184 = icmp eq i32 %t183, 0
+  br i1 %t184, label %L64_then, label %L65_else
+L64_then:
+  store i32 1, ptr %done.addr
+  br label %L66_end
+L65_else:
+  %t185 = load i32, ptr %d.addr
+  %t186 = sub i32 %t185, 1
+  store i32 %t186, ptr %d.addr
+  br label %L66_end
+L66_end:
+  br label %L63_end
+L62_else:
+  %t187 = load ptr, ptr %unit.addr
+  %t188 = load ptr, ptr %t.addr
+  %t189 = load i32, ptr %c.addr
+  %t190 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.13, i64 0, i64 0
+  %t191 = insertvalue { ptr, i64 } undef, ptr %t190, 0
+  %t192 = insertvalue { ptr, i64 } %t191, i64 1, 1
+  %t193 = call i1 @pt_tis(ptr %t187, ptr %t188, i32 %t189, { ptr, i64 } %t192)
+  br i1 %t193, label %L67_sc_rhs, label %L68_sc_short
+L67_sc_rhs:
+  %t194 = load i32, ptr %d.addr
+  %t195 = icmp eq i32 %t194, 0
+  br label %L69_sc_end
+L68_sc_short:
+  br label %L69_sc_end
+L69_sc_end:
+  %t196 = phi i1 [ %t195, %L67_sc_rhs ], [ false, %L68_sc_short ]
+  br i1 %t196, label %L70_then, label %L71_else
 L70_then:
-  %t249 = load ptr, ptr %out.addr
-  %t250 = load i32, ptr %o.addr
-  %t251 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty_sub.15, i64 0, i64 0
-  %t252 = insertvalue { ptr, i64 } undef, ptr %t251, 0
-  %t253 = insertvalue { ptr, i64 } %t252, i64 2, 1
-  %t254 = call i32 @pt_str(ptr %t249, i32 %t250, { ptr, i64 } %t253)
-  store i32 %t254, ptr %o.addr
-  %t255 = load ptr, ptr %out.addr
-  %t256 = load i32, ptr %o.addr
-  %t257 = load ptr, ptr %unit.addr
-  %t258 = load ptr, ptr %t.addr
-  %t259 = load i32, ptr %j.addr
-  %t260 = add i32 %t259, 1
-  %t261 = call i32 @pt_num(ptr %t255, i32 %t256, ptr %t257, ptr %t258, i32 %t260)
-  store i32 %t261, ptr %o.addr
-  %t262 = load i32, ptr %j.addr
-  %t263 = add i32 %t262, 2
-  store i32 %t263, ptr %j.addr
+  store i32 1, ptr %sep.addr
   br label %L72_end
 L71_else:
   br label %L72_end
 L72_end:
-  %t264 = load ptr, ptr %out.addr
-  %t265 = load i32, ptr %o.addr
-  %t266 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.16, i64 0, i64 0
-  %t267 = insertvalue { ptr, i64 } undef, ptr %t266, 0
-  %t268 = insertvalue { ptr, i64 } %t267, i64 1, 1
-  %t269 = call i32 @pt_str(ptr %t264, i32 %t265, { ptr, i64 } %t268)
-  store i32 %t269, ptr %o.addr
-  %t270 = load i32, ptr %j.addr
-  %t271 = add i32 %t270, 1
-  %t272 = zext i32 %t271 to i64
-  %t273 = mul i64 %t272, 4294967296
-  %t274 = load i32, ptr %o.addr
-  %t275 = zext i32 %t274 to i64
-  %t276 = add i64 %t273, %t275
-  ret i64 %t276
-L62_else:
   br label %L63_end
 L63_end:
-  %t277 = load ptr, ptr %out.addr
-  %t278 = load i32, ptr %o.addr
-  %t279 = load ptr, ptr %unit.addr
-  %t280 = load ptr, ptr %t.addr
-  %t281 = load i32, ptr %j.addr
-  %t282 = call i32 @pt_off(ptr %t280, i32 %t281)
-  %t283 = load ptr, ptr %t.addr
-  %t284 = load i32, ptr %j.addr
-  %t285 = call i32 @pt_tlen(ptr %t283, i32 %t284)
-  %t286 = call i32 @pt_mem(ptr %t277, i32 %t278, ptr %t279, i32 %t282, i32 %t285)
-  store i32 %t286, ptr %o.addr
-  %t287 = load i32, ptr %j.addr
-  %t288 = add i32 %t287, 1
-  store i32 %t288, ptr %j.addr
-  %t289 = load ptr, ptr %unit.addr
-  %t290 = load ptr, ptr %t.addr
-  %t291 = load i32, ptr %j.addr
-  %t292 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.17, i64 0, i64 0
-  %t293 = insertvalue { ptr, i64 } undef, ptr %t292, 0
-  %t294 = insertvalue { ptr, i64 } %t293, i64 1, 1
-  %t295 = call i1 @pt_tis(ptr %t289, ptr %t290, i32 %t291, { ptr, i64 } %t294)
-  br i1 %t295, label %L73_then, label %L74_else
+  br label %L60_end
+L60_end:
+  %t197 = load i32, ptr %done.addr
+  %t198 = icmp eq i32 %t197, 0
+  br i1 %t198, label %L73_then, label %L74_else
 L73_then:
-  %t296 = load ptr, ptr %out.addr
-  %t297 = load i32, ptr %o.addr
-  %t298 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.18, i64 0, i64 0
-  %t299 = insertvalue { ptr, i64 } undef, ptr %t298, 0
-  %t300 = insertvalue { ptr, i64 } %t299, i64 1, 1
-  %t301 = call i32 @pt_str(ptr %t296, i32 %t297, { ptr, i64 } %t300)
-  store i32 %t301, ptr %o.addr
-  %t302 = load i32, ptr %j.addr
-  %t303 = add i32 %t302, 1
-  store i32 %t303, ptr %j.addr
-  br label %L76_wcond
-L76_wcond:
-  %t304 = load ptr, ptr %unit.addr
-  %t305 = load ptr, ptr %t.addr
-  %t306 = load i32, ptr %j.addr
-  %t307 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.19, i64 0, i64 0
-  %t308 = insertvalue { ptr, i64 } undef, ptr %t307, 0
-  %t309 = insertvalue { ptr, i64 } %t308, i64 1, 1
-  %t310 = call i1 @pt_tis(ptr %t304, ptr %t305, i32 %t306, { ptr, i64 } %t309)
-  %t311 = xor i1 %t310, true
-  br i1 %t311, label %L79_sc_rhs, label %L80_sc_short
-L79_sc_rhs:
-  %t312 = load ptr, ptr %t.addr
-  %t313 = load i32, ptr %j.addr
-  %t314 = call i32 @pt_kind(ptr %t312, i32 %t313)
-  %t315 = icmp ne i32 %t314, 4
-  br label %L81_sc_end
-L80_sc_short:
-  br label %L81_sc_end
-L81_sc_end:
-  %t316 = phi i1 [ %t315, %L79_sc_rhs ], [ false, %L80_sc_short ]
-  br i1 %t316, label %L77_wbody, label %L78_wend
-L77_wbody:
-  %t317 = load ptr, ptr %out.addr
-  %t318 = load i32, ptr %o.addr
-  %t319 = load ptr, ptr %unit.addr
-  %t320 = load ptr, ptr %t.addr
-  %t321 = load i32, ptr %j.addr
-  %t322 = load i32, ptr %lt.addr
-  %t323 = load i32, ptr %ntp.addr
-  %t324 = load ptr, ptr %ags.addr
-  %t325 = call i64 @pt_ty_sub(ptr %t317, i32 %t318, ptr %t319, ptr %t320, i32 %t321, i32 %t322, i32 %t323, ptr %t324)
-  store i64 %t325, ptr %r3.addr
-  %t326 = load i64, ptr %r3.addr
-  %t328 = icmp eq i64 4294967296, 0
-  br i1 %t328, label %L83_dtrap, label %L82_dok
-L83_dtrap:
-  call void @__loment_abort()
-  unreachable
-L82_dok:
-  %t327 = urem i64 %t326, 4294967296
-  br label %L84_dend
-L84_dend:
-  %t329 = trunc i64 %t327 to i32
-  store i32 %t329, ptr %o.addr
-  %t330 = load i64, ptr %r3.addr
-  %t332 = icmp eq i64 4294967296, 0
-  br i1 %t332, label %L86_dtrap, label %L85_dok
-L86_dtrap:
-  call void @__loment_abort()
-  unreachable
-L85_dok:
-  %t331 = udiv i64 %t330, 4294967296
-  br label %L87_dend
-L87_dend:
-  %t333 = trunc i64 %t331 to i32
-  store i32 %t333, ptr %j.addr
-  %t334 = load ptr, ptr %unit.addr
-  %t335 = load ptr, ptr %t.addr
-  %t336 = load i32, ptr %j.addr
-  %t337 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.20, i64 0, i64 0
-  %t338 = insertvalue { ptr, i64 } undef, ptr %t337, 0
-  %t339 = insertvalue { ptr, i64 } %t338, i64 1, 1
-  %t340 = call i1 @pt_tis(ptr %t334, ptr %t335, i32 %t336, { ptr, i64 } %t339)
-  br i1 %t340, label %L88_then, label %L89_else
-L88_then:
-  %t341 = load ptr, ptr %out.addr
-  %t342 = load i32, ptr %o.addr
-  %t343 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty_sub.21, i64 0, i64 0
-  %t344 = insertvalue { ptr, i64 } undef, ptr %t343, 0
-  %t345 = insertvalue { ptr, i64 } %t344, i64 2, 1
-  %t346 = call i32 @pt_str(ptr %t341, i32 %t342, { ptr, i64 } %t345)
-  store i32 %t346, ptr %o.addr
-  %t347 = load i32, ptr %j.addr
-  %t348 = add i32 %t347, 1
-  store i32 %t348, ptr %j.addr
-  br label %L90_end
-L89_else:
-  br label %L90_end
-L90_end:
-  br label %L76_wcond
-L78_wend:
-  %t349 = load i32, ptr %j.addr
-  %t350 = add i32 %t349, 1
-  store i32 %t350, ptr %j.addr
-  %t351 = load ptr, ptr %out.addr
-  %t352 = load i32, ptr %o.addr
-  %t353 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.22, i64 0, i64 0
-  %t354 = insertvalue { ptr, i64 } undef, ptr %t353, 0
-  %t355 = insertvalue { ptr, i64 } %t354, i64 1, 1
-  %t356 = call i32 @pt_str(ptr %t351, i32 %t352, { ptr, i64 } %t355)
-  store i32 %t356, ptr %o.addr
+  %t199 = load i32, ptr %c.addr
+  %t200 = add i32 %t199, 1
+  store i32 %t200, ptr %c.addr
   br label %L75_end
 L74_else:
   br label %L75_end
 L75_end:
-  %t357 = load i32, ptr %j.addr
-  %t358 = zext i32 %t357 to i64
-  %t359 = mul i64 %t358, 4294967296
-  %t360 = load i32, ptr %o.addr
-  %t361 = zext i32 %t360 to i64
-  %t362 = add i64 %t359, %t361
-  ret i64 %t362
+  br label %L52_wcond
+L54_wend:
+  br label %L51_end
+L50_else:
+  br label %L51_end
+L51_end:
+  %t201 = load i32, ptr %sep.addr
+  %t202 = icmp eq i32 %t201, 0
+  br i1 %t202, label %L76_sc_rhs, label %L77_sc_short
+L76_sc_rhs:
+  %t203 = load ptr, ptr %unit.addr
+  %t204 = load ptr, ptr %t.addr
+  %t205 = load i32, ptr %jb.addr
+  %t206 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.14, i64 0, i64 0
+  %t207 = insertvalue { ptr, i64 } undef, ptr %t206, 0
+  %t208 = insertvalue { ptr, i64 } %t207, i64 1, 1
+  %t209 = call i1 @pt_tis(ptr %t203, ptr %t204, i32 %t205, { ptr, i64 } %t208)
+  br label %L78_sc_end
+L77_sc_short:
+  br label %L78_sc_end
+L78_sc_end:
+  %t210 = phi i1 [ %t209, %L76_sc_rhs ], [ false, %L77_sc_short ]
+  br i1 %t210, label %L79_then, label %L80_else
+L79_then:
+  %t211 = load i32, ptr %mf.addr
+  %t212 = icmp eq i32 %t211, 1
+  br i1 %t212, label %L82_then, label %L83_else
+L82_then:
+  %t213 = load ptr, ptr %out.addr
+  %t214 = load i32, ptr %o.addr
+  %t215 = getelementptr inbounds [4 x i8], ptr @.str.pt_ty_sub.15, i64 0, i64 0
+  %t216 = insertvalue { ptr, i64 } undef, ptr %t215, 0
+  %t217 = insertvalue { ptr, i64 } %t216, i64 4, 1
+  %t218 = call i32 @pt_str(ptr %t213, i32 %t214, { ptr, i64 } %t217)
+  store i32 %t218, ptr %o.addr
+  br label %L84_end
+L83_else:
+  br label %L84_end
+L84_end:
+  %t219 = load ptr, ptr %out.addr
+  %t220 = load i32, ptr %o.addr
+  %t221 = load ptr, ptr %unit.addr
+  %t222 = load ptr, ptr %t.addr
+  %t223 = load i32, ptr %jb.addr
+  %t224 = load i32, ptr %lt.addr
+  %t225 = load i32, ptr %ntp.addr
+  %t226 = load ptr, ptr %ags.addr
+  %t227 = call i64 @pt_ty_sub(ptr %t219, i32 %t220, ptr %t221, ptr %t222, i32 %t223, i32 %t224, i32 %t225, ptr %t226)
+  store i64 %t227, ptr %rs.addr
+  %t228 = load i64, ptr %rs.addr
+  %t230 = icmp eq i64 4294967296, 0
+  br i1 %t230, label %L86_dtrap, label %L85_dok
+L86_dtrap:
+  call void @__loment_abort()
+  unreachable
+L85_dok:
+  %t229 = urem i64 %t228, 4294967296
+  br label %L87_dend
+L87_dend:
+  %t231 = trunc i64 %t229 to i32
+  store i32 %t231, ptr %o.addr
+  %t232 = load i64, ptr %rs.addr
+  %t234 = icmp eq i64 4294967296, 0
+  br i1 %t234, label %L89_dtrap, label %L88_dok
+L89_dtrap:
+  call void @__loment_abort()
+  unreachable
+L88_dok:
+  %t233 = udiv i64 %t232, 4294967296
+  br label %L90_dend
+L90_dend:
+  %t235 = trunc i64 %t233 to i32
+  store i32 %t235, ptr %j.addr
+  %t236 = load i32, ptr %j.addr
+  %t237 = zext i32 %t236 to i64
+  %t238 = mul i64 %t237, 4294967296
+  %t239 = load i32, ptr %o.addr
+  %t240 = zext i32 %t239 to i64
+  %t241 = add i64 %t238, %t240
+  ret i64 %t241
+L80_else:
+  br label %L81_end
+L81_end:
+  %t242 = load ptr, ptr %out.addr
+  %t243 = load i32, ptr %o.addr
+  %t244 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.16, i64 0, i64 0
+  %t245 = insertvalue { ptr, i64 } undef, ptr %t244, 0
+  %t246 = insertvalue { ptr, i64 } %t245, i64 1, 1
+  %t247 = call i32 @pt_str(ptr %t242, i32 %t243, { ptr, i64 } %t246)
+  store i32 %t247, ptr %o.addr
+  %t248 = load i32, ptr %mf.addr
+  %t249 = icmp eq i32 %t248, 1
+  br i1 %t249, label %L91_then, label %L92_else
+L91_then:
+  %t250 = load ptr, ptr %out.addr
+  %t251 = load i32, ptr %o.addr
+  %t252 = getelementptr inbounds [4 x i8], ptr @.str.pt_ty_sub.17, i64 0, i64 0
+  %t253 = insertvalue { ptr, i64 } undef, ptr %t252, 0
+  %t254 = insertvalue { ptr, i64 } %t253, i64 4, 1
+  %t255 = call i32 @pt_str(ptr %t250, i32 %t251, { ptr, i64 } %t254)
+  store i32 %t255, ptr %o.addr
+  br label %L93_end
+L92_else:
+  br label %L93_end
+L93_end:
+  %t256 = load i32, ptr %rg.addr
+  %t257 = icmp eq i32 %t256, 1
+  br i1 %t257, label %L94_then, label %L95_else
+L94_then:
+  %t258 = load ptr, ptr %out.addr
+  %t259 = load i32, ptr %o.addr
+  %t260 = load ptr, ptr %unit.addr
+  %t261 = load ptr, ptr %t.addr
+  %t262 = load i32, ptr %rt.addr
+  %t263 = call i32 @pt_off(ptr %t261, i32 %t262)
+  %t264 = load ptr, ptr %t.addr
+  %t265 = load i32, ptr %rt.addr
+  %t266 = call i32 @pt_tlen(ptr %t264, i32 %t265)
+  %t267 = call i32 @pt_mem(ptr %t258, i32 %t259, ptr %t260, i32 %t263, i32 %t266)
+  store i32 %t267, ptr %o.addr
+  %t268 = load ptr, ptr %out.addr
+  %t269 = load i32, ptr %o.addr
+  %t270 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.18, i64 0, i64 0
+  %t271 = insertvalue { ptr, i64 } undef, ptr %t270, 0
+  %t272 = insertvalue { ptr, i64 } %t271, i64 1, 1
+  %t273 = call i32 @pt_str(ptr %t268, i32 %t269, { ptr, i64 } %t272)
+  store i32 %t273, ptr %o.addr
+  br label %L96_end
+L95_else:
+  br label %L96_end
+L96_end:
+  %t274 = load ptr, ptr %out.addr
+  %t275 = load i32, ptr %o.addr
+  %t276 = load ptr, ptr %unit.addr
+  %t277 = load ptr, ptr %t.addr
+  %t278 = load i32, ptr %jb.addr
+  %t279 = load i32, ptr %lt.addr
+  %t280 = load i32, ptr %ntp.addr
+  %t281 = load ptr, ptr %ags.addr
+  %t282 = call i64 @pt_ty_sub(ptr %t274, i32 %t275, ptr %t276, ptr %t277, i32 %t278, i32 %t279, i32 %t280, ptr %t281)
+  store i64 %t282, ptr %rb.addr
+  %t283 = load i64, ptr %rb.addr
+  %t285 = icmp eq i64 4294967296, 0
+  br i1 %t285, label %L98_dtrap, label %L97_dok
+L98_dtrap:
+  call void @__loment_abort()
+  unreachable
+L97_dok:
+  %t284 = urem i64 %t283, 4294967296
+  br label %L99_dend
+L99_dend:
+  %t286 = trunc i64 %t284 to i32
+  store i32 %t286, ptr %o.addr
+  %t287 = load i64, ptr %rb.addr
+  %t289 = icmp eq i64 4294967296, 0
+  br i1 %t289, label %L101_dtrap, label %L100_dok
+L101_dtrap:
+  call void @__loment_abort()
+  unreachable
+L100_dok:
+  %t288 = udiv i64 %t287, 4294967296
+  br label %L102_dend
+L102_dend:
+  %t290 = trunc i64 %t288 to i32
+  store i32 %t290, ptr %j.addr
+  %t291 = load i32, ptr %j.addr
+  %t292 = zext i32 %t291 to i64
+  %t293 = mul i64 %t292, 4294967296
+  %t294 = load i32, ptr %o.addr
+  %t295 = zext i32 %t294 to i64
+  %t296 = add i64 %t293, %t295
+  ret i64 %t296
+L35_else:
+  br label %L36_end
+L36_end:
+  %t297 = load ptr, ptr %t.addr
+  %t298 = load i32, ptr %j.addr
+  %t299 = call i32 @pt_kind(ptr %t297, i32 %t298)
+  %t300 = icmp eq i32 %t299, 0
+  br i1 %t300, label %L103_sc_rhs, label %L104_sc_short
+L103_sc_rhs:
+  %t301 = load ptr, ptr %unit.addr
+  %t302 = load ptr, ptr %t.addr
+  %t303 = load i32, ptr %j.addr
+  %t304 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty_sub.19, i64 0, i64 0
+  %t305 = insertvalue { ptr, i64 } undef, ptr %t304, 0
+  %t306 = insertvalue { ptr, i64 } %t305, i64 3, 1
+  %t307 = call i1 @pt_tis(ptr %t301, ptr %t302, i32 %t303, { ptr, i64 } %t306)
+  %t308 = xor i1 %t307, true
+  br label %L105_sc_end
+L104_sc_short:
+  br label %L105_sc_end
+L105_sc_end:
+  %t309 = phi i1 [ %t308, %L103_sc_rhs ], [ false, %L104_sc_short ]
+  br i1 %t309, label %L106_then, label %L107_else
+L106_then:
+  store i32 0, ptr %k.addr
+  br label %L109_wcond
+L109_wcond:
+  %t310 = load i32, ptr %k.addr
+  %t311 = load i32, ptr %ntp.addr
+  %t312 = icmp ult i32 %t310, %t311
+  br i1 %t312, label %L110_wbody, label %L111_wend
+L110_wbody:
+  %t313 = load ptr, ptr %unit.addr
+  %t314 = load ptr, ptr %t.addr
+  %t315 = load i32, ptr %j.addr
+  %t316 = load i32, ptr %lt.addr
+  %t317 = add i32 %t316, 1
+  %t318 = load i32, ptr %k.addr
+  %t319 = mul i32 %t318, 2
+  %t320 = add i32 %t317, %t319
+  %t321 = call i32 @pt_same(ptr %t313, ptr %t314, i32 %t315, i32 %t320)
+  %t322 = icmp eq i32 %t321, 1
+  br i1 %t322, label %L112_then, label %L113_else
+L112_then:
+  %t323 = load ptr, ptr %out.addr
+  %t324 = load i32, ptr %o.addr
+  %t325 = load ptr, ptr %unit.addr
+  %t326 = load ptr, ptr %t.addr
+  %t327 = load ptr, ptr %ags.addr
+  %t328 = load i32, ptr %k.addr
+  %t329 = mul i32 %t328, 8
+  %t330 = call i32 @load32(ptr %t327, i32 %t329)
+  %t331 = call i64 @pt_ty(ptr %t323, i32 %t324, ptr %t325, ptr %t326, i32 %t330)
+  store i64 %t331, ptr %r0.addr
+  %t332 = load i64, ptr %r0.addr
+  %t334 = icmp eq i64 4294967296, 0
+  br i1 %t334, label %L116_dtrap, label %L115_dok
+L116_dtrap:
+  call void @__loment_abort()
+  unreachable
+L115_dok:
+  %t333 = urem i64 %t332, 4294967296
+  br label %L117_dend
+L117_dend:
+  %t335 = trunc i64 %t333 to i32
+  store i32 %t335, ptr %o.addr
+  %t336 = load i32, ptr %j.addr
+  %t337 = add i32 %t336, 1
+  %t338 = zext i32 %t337 to i64
+  %t339 = mul i64 %t338, 4294967296
+  %t340 = load i32, ptr %o.addr
+  %t341 = zext i32 %t340 to i64
+  %t342 = add i64 %t339, %t341
+  ret i64 %t342
+L113_else:
+  br label %L114_end
+L114_end:
+  %t343 = load i32, ptr %k.addr
+  %t344 = add i32 %t343, 1
+  store i32 %t344, ptr %k.addr
+  br label %L109_wcond
+L111_wend:
+  br label %L108_end
+L107_else:
+  br label %L108_end
+L108_end:
+  %t345 = load ptr, ptr %unit.addr
+  %t346 = load ptr, ptr %t.addr
+  %t347 = load i32, ptr %j.addr
+  %t348 = getelementptr inbounds [3 x i8], ptr @.str.pt_ty_sub.20, i64 0, i64 0
+  %t349 = insertvalue { ptr, i64 } undef, ptr %t348, 0
+  %t350 = insertvalue { ptr, i64 } %t349, i64 3, 1
+  %t351 = call i1 @pt_tis(ptr %t345, ptr %t346, i32 %t347, { ptr, i64 } %t350)
+  br i1 %t351, label %L118_sc_rhs, label %L119_sc_short
+L118_sc_rhs:
+  %t352 = load ptr, ptr %unit.addr
+  %t353 = load ptr, ptr %t.addr
+  %t354 = load i32, ptr %j.addr
+  %t355 = add i32 %t354, 1
+  %t356 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.21, i64 0, i64 0
+  %t357 = insertvalue { ptr, i64 } undef, ptr %t356, 0
+  %t358 = insertvalue { ptr, i64 } %t357, i64 1, 1
+  %t359 = call i1 @pt_tis(ptr %t352, ptr %t353, i32 %t355, { ptr, i64 } %t358)
+  br label %L120_sc_end
+L119_sc_short:
+  br label %L120_sc_end
+L120_sc_end:
+  %t360 = phi i1 [ %t359, %L118_sc_rhs ], [ false, %L119_sc_short ]
+  br i1 %t360, label %L121_then, label %L122_else
+L121_then:
+  %t361 = load ptr, ptr %out.addr
+  %t362 = load i32, ptr %o.addr
+  %t363 = getelementptr inbounds [5 x i8], ptr @.str.pt_ty_sub.22, i64 0, i64 0
+  %t364 = insertvalue { ptr, i64 } undef, ptr %t363, 0
+  %t365 = insertvalue { ptr, i64 } %t364, i64 5, 1
+  %t366 = call i32 @pt_str(ptr %t361, i32 %t362, { ptr, i64 } %t365)
+  store i32 %t366, ptr %o.addr
+  %t367 = load ptr, ptr %out.addr
+  %t368 = load i32, ptr %o.addr
+  %t369 = load ptr, ptr %unit.addr
+  %t370 = load ptr, ptr %t.addr
+  %t371 = load i32, ptr %j.addr
+  %t372 = add i32 %t371, 2
+  %t373 = load i32, ptr %lt.addr
+  %t374 = load i32, ptr %ntp.addr
+  %t375 = load ptr, ptr %ags.addr
+  %t376 = call i64 @pt_ty_sub(ptr %t367, i32 %t368, ptr %t369, ptr %t370, i32 %t372, i32 %t373, i32 %t374, ptr %t375)
+  store i64 %t376, ptr %r1.addr
+  %t377 = load i64, ptr %r1.addr
+  %t379 = icmp eq i64 4294967296, 0
+  br i1 %t379, label %L125_dtrap, label %L124_dok
+L125_dtrap:
+  call void @__loment_abort()
+  unreachable
+L124_dok:
+  %t378 = urem i64 %t377, 4294967296
+  br label %L126_dend
+L126_dend:
+  %t380 = trunc i64 %t378 to i32
+  store i32 %t380, ptr %o.addr
+  %t381 = load i64, ptr %r1.addr
+  %t383 = icmp eq i64 4294967296, 0
+  br i1 %t383, label %L128_dtrap, label %L127_dok
+L128_dtrap:
+  call void @__loment_abort()
+  unreachable
+L127_dok:
+  %t382 = udiv i64 %t381, 4294967296
+  br label %L129_dend
+L129_dend:
+  %t384 = trunc i64 %t382 to i32
+  store i32 %t384, ptr %j.addr
+  %t385 = load ptr, ptr %out.addr
+  %t386 = load i32, ptr %o.addr
+  %t387 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.23, i64 0, i64 0
+  %t388 = insertvalue { ptr, i64 } undef, ptr %t387, 0
+  %t389 = insertvalue { ptr, i64 } %t388, i64 1, 1
+  %t390 = call i32 @pt_str(ptr %t385, i32 %t386, { ptr, i64 } %t389)
+  store i32 %t390, ptr %o.addr
+  %t391 = load i32, ptr %j.addr
+  %t392 = add i32 %t391, 1
+  %t393 = zext i32 %t392 to i64
+  %t394 = mul i64 %t393, 4294967296
+  %t395 = load i32, ptr %o.addr
+  %t396 = zext i32 %t395 to i64
+  %t397 = add i64 %t394, %t396
+  ret i64 %t397
+L122_else:
+  br label %L123_end
+L123_end:
+  %t398 = load ptr, ptr %unit.addr
+  %t399 = load ptr, ptr %t.addr
+  %t400 = load i32, ptr %j.addr
+  %t401 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.24, i64 0, i64 0
+  %t402 = insertvalue { ptr, i64 } undef, ptr %t401, 0
+  %t403 = insertvalue { ptr, i64 } %t402, i64 1, 1
+  %t404 = call i1 @pt_tis(ptr %t398, ptr %t399, i32 %t400, { ptr, i64 } %t403)
+  br i1 %t404, label %L130_then, label %L131_else
+L130_then:
+  %t405 = load ptr, ptr %out.addr
+  %t406 = load i32, ptr %o.addr
+  %t407 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.25, i64 0, i64 0
+  %t408 = insertvalue { ptr, i64 } undef, ptr %t407, 0
+  %t409 = insertvalue { ptr, i64 } %t408, i64 1, 1
+  %t410 = call i32 @pt_str(ptr %t405, i32 %t406, { ptr, i64 } %t409)
+  store i32 %t410, ptr %o.addr
+  %t411 = load ptr, ptr %out.addr
+  %t412 = load i32, ptr %o.addr
+  %t413 = load ptr, ptr %unit.addr
+  %t414 = load ptr, ptr %t.addr
+  %t415 = load i32, ptr %j.addr
+  %t416 = add i32 %t415, 1
+  %t417 = load i32, ptr %lt.addr
+  %t418 = load i32, ptr %ntp.addr
+  %t419 = load ptr, ptr %ags.addr
+  %t420 = call i64 @pt_ty_sub(ptr %t411, i32 %t412, ptr %t413, ptr %t414, i32 %t416, i32 %t417, i32 %t418, ptr %t419)
+  store i64 %t420, ptr %r2.addr
+  %t421 = load i64, ptr %r2.addr
+  %t423 = icmp eq i64 4294967296, 0
+  br i1 %t423, label %L134_dtrap, label %L133_dok
+L134_dtrap:
+  call void @__loment_abort()
+  unreachable
+L133_dok:
+  %t422 = urem i64 %t421, 4294967296
+  br label %L135_dend
+L135_dend:
+  %t424 = trunc i64 %t422 to i32
+  store i32 %t424, ptr %o.addr
+  %t425 = load i64, ptr %r2.addr
+  %t427 = icmp eq i64 4294967296, 0
+  br i1 %t427, label %L137_dtrap, label %L136_dok
+L137_dtrap:
+  call void @__loment_abort()
+  unreachable
+L136_dok:
+  %t426 = udiv i64 %t425, 4294967296
+  br label %L138_dend
+L138_dend:
+  %t428 = trunc i64 %t426 to i32
+  store i32 %t428, ptr %j.addr
+  %t429 = load ptr, ptr %unit.addr
+  %t430 = load ptr, ptr %t.addr
+  %t431 = load i32, ptr %j.addr
+  %t432 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.26, i64 0, i64 0
+  %t433 = insertvalue { ptr, i64 } undef, ptr %t432, 0
+  %t434 = insertvalue { ptr, i64 } %t433, i64 1, 1
+  %t435 = call i1 @pt_tis(ptr %t429, ptr %t430, i32 %t431, { ptr, i64 } %t434)
+  br i1 %t435, label %L139_then, label %L140_else
+L139_then:
+  %t436 = load ptr, ptr %out.addr
+  %t437 = load i32, ptr %o.addr
+  %t438 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty_sub.27, i64 0, i64 0
+  %t439 = insertvalue { ptr, i64 } undef, ptr %t438, 0
+  %t440 = insertvalue { ptr, i64 } %t439, i64 2, 1
+  %t441 = call i32 @pt_str(ptr %t436, i32 %t437, { ptr, i64 } %t440)
+  store i32 %t441, ptr %o.addr
+  %t442 = load ptr, ptr %out.addr
+  %t443 = load i32, ptr %o.addr
+  %t444 = load ptr, ptr %unit.addr
+  %t445 = load ptr, ptr %t.addr
+  %t446 = load i32, ptr %j.addr
+  %t447 = add i32 %t446, 1
+  %t448 = call i32 @pt_num(ptr %t442, i32 %t443, ptr %t444, ptr %t445, i32 %t447)
+  store i32 %t448, ptr %o.addr
+  %t449 = load i32, ptr %j.addr
+  %t450 = add i32 %t449, 2
+  store i32 %t450, ptr %j.addr
+  br label %L141_end
+L140_else:
+  br label %L141_end
+L141_end:
+  %t451 = load ptr, ptr %out.addr
+  %t452 = load i32, ptr %o.addr
+  %t453 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.28, i64 0, i64 0
+  %t454 = insertvalue { ptr, i64 } undef, ptr %t453, 0
+  %t455 = insertvalue { ptr, i64 } %t454, i64 1, 1
+  %t456 = call i32 @pt_str(ptr %t451, i32 %t452, { ptr, i64 } %t455)
+  store i32 %t456, ptr %o.addr
+  %t457 = load i32, ptr %j.addr
+  %t458 = add i32 %t457, 1
+  %t459 = zext i32 %t458 to i64
+  %t460 = mul i64 %t459, 4294967296
+  %t461 = load i32, ptr %o.addr
+  %t462 = zext i32 %t461 to i64
+  %t463 = add i64 %t460, %t462
+  ret i64 %t463
+L131_else:
+  br label %L132_end
+L132_end:
+  %t464 = load ptr, ptr %out.addr
+  %t465 = load i32, ptr %o.addr
+  %t466 = load ptr, ptr %unit.addr
+  %t467 = load ptr, ptr %t.addr
+  %t468 = load i32, ptr %j.addr
+  %t469 = call i32 @pt_off(ptr %t467, i32 %t468)
+  %t470 = load ptr, ptr %t.addr
+  %t471 = load i32, ptr %j.addr
+  %t472 = call i32 @pt_tlen(ptr %t470, i32 %t471)
+  %t473 = call i32 @pt_mem(ptr %t464, i32 %t465, ptr %t466, i32 %t469, i32 %t472)
+  store i32 %t473, ptr %o.addr
+  %t474 = load i32, ptr %j.addr
+  %t475 = add i32 %t474, 1
+  store i32 %t475, ptr %j.addr
+  %t476 = load ptr, ptr %unit.addr
+  %t477 = load ptr, ptr %t.addr
+  %t478 = load i32, ptr %j.addr
+  %t479 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.29, i64 0, i64 0
+  %t480 = insertvalue { ptr, i64 } undef, ptr %t479, 0
+  %t481 = insertvalue { ptr, i64 } %t480, i64 1, 1
+  %t482 = call i1 @pt_tis(ptr %t476, ptr %t477, i32 %t478, { ptr, i64 } %t481)
+  br i1 %t482, label %L142_then, label %L143_else
+L142_then:
+  %t483 = load ptr, ptr %out.addr
+  %t484 = load i32, ptr %o.addr
+  %t485 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.30, i64 0, i64 0
+  %t486 = insertvalue { ptr, i64 } undef, ptr %t485, 0
+  %t487 = insertvalue { ptr, i64 } %t486, i64 1, 1
+  %t488 = call i32 @pt_str(ptr %t483, i32 %t484, { ptr, i64 } %t487)
+  store i32 %t488, ptr %o.addr
+  %t489 = load i32, ptr %j.addr
+  %t490 = add i32 %t489, 1
+  store i32 %t490, ptr %j.addr
+  br label %L145_wcond
+L145_wcond:
+  %t491 = load ptr, ptr %unit.addr
+  %t492 = load ptr, ptr %t.addr
+  %t493 = load i32, ptr %j.addr
+  %t494 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.31, i64 0, i64 0
+  %t495 = insertvalue { ptr, i64 } undef, ptr %t494, 0
+  %t496 = insertvalue { ptr, i64 } %t495, i64 1, 1
+  %t497 = call i1 @pt_tis(ptr %t491, ptr %t492, i32 %t493, { ptr, i64 } %t496)
+  %t498 = xor i1 %t497, true
+  br i1 %t498, label %L148_sc_rhs, label %L149_sc_short
+L148_sc_rhs:
+  %t499 = load ptr, ptr %t.addr
+  %t500 = load i32, ptr %j.addr
+  %t501 = call i32 @pt_kind(ptr %t499, i32 %t500)
+  %t502 = icmp ne i32 %t501, 4
+  br label %L150_sc_end
+L149_sc_short:
+  br label %L150_sc_end
+L150_sc_end:
+  %t503 = phi i1 [ %t502, %L148_sc_rhs ], [ false, %L149_sc_short ]
+  br i1 %t503, label %L146_wbody, label %L147_wend
+L146_wbody:
+  %t504 = load ptr, ptr %out.addr
+  %t505 = load i32, ptr %o.addr
+  %t506 = load ptr, ptr %unit.addr
+  %t507 = load ptr, ptr %t.addr
+  %t508 = load i32, ptr %j.addr
+  %t509 = load i32, ptr %lt.addr
+  %t510 = load i32, ptr %ntp.addr
+  %t511 = load ptr, ptr %ags.addr
+  %t512 = call i64 @pt_ty_sub(ptr %t504, i32 %t505, ptr %t506, ptr %t507, i32 %t508, i32 %t509, i32 %t510, ptr %t511)
+  store i64 %t512, ptr %r3.addr
+  %t513 = load i64, ptr %r3.addr
+  %t515 = icmp eq i64 4294967296, 0
+  br i1 %t515, label %L152_dtrap, label %L151_dok
+L152_dtrap:
+  call void @__loment_abort()
+  unreachable
+L151_dok:
+  %t514 = urem i64 %t513, 4294967296
+  br label %L153_dend
+L153_dend:
+  %t516 = trunc i64 %t514 to i32
+  store i32 %t516, ptr %o.addr
+  %t517 = load i64, ptr %r3.addr
+  %t519 = icmp eq i64 4294967296, 0
+  br i1 %t519, label %L155_dtrap, label %L154_dok
+L155_dtrap:
+  call void @__loment_abort()
+  unreachable
+L154_dok:
+  %t518 = udiv i64 %t517, 4294967296
+  br label %L156_dend
+L156_dend:
+  %t520 = trunc i64 %t518 to i32
+  store i32 %t520, ptr %j.addr
+  %t521 = load ptr, ptr %unit.addr
+  %t522 = load ptr, ptr %t.addr
+  %t523 = load i32, ptr %j.addr
+  %t524 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.32, i64 0, i64 0
+  %t525 = insertvalue { ptr, i64 } undef, ptr %t524, 0
+  %t526 = insertvalue { ptr, i64 } %t525, i64 1, 1
+  %t527 = call i1 @pt_tis(ptr %t521, ptr %t522, i32 %t523, { ptr, i64 } %t526)
+  br i1 %t527, label %L157_then, label %L158_else
+L157_then:
+  %t528 = load ptr, ptr %out.addr
+  %t529 = load i32, ptr %o.addr
+  %t530 = getelementptr inbounds [2 x i8], ptr @.str.pt_ty_sub.33, i64 0, i64 0
+  %t531 = insertvalue { ptr, i64 } undef, ptr %t530, 0
+  %t532 = insertvalue { ptr, i64 } %t531, i64 2, 1
+  %t533 = call i32 @pt_str(ptr %t528, i32 %t529, { ptr, i64 } %t532)
+  store i32 %t533, ptr %o.addr
+  %t534 = load i32, ptr %j.addr
+  %t535 = add i32 %t534, 1
+  store i32 %t535, ptr %j.addr
+  br label %L159_end
+L158_else:
+  br label %L159_end
+L159_end:
+  br label %L145_wcond
+L147_wend:
+  %t536 = load i32, ptr %j.addr
+  %t537 = add i32 %t536, 1
+  store i32 %t537, ptr %j.addr
+  %t538 = load ptr, ptr %out.addr
+  %t539 = load i32, ptr %o.addr
+  %t540 = getelementptr inbounds [1 x i8], ptr @.str.pt_ty_sub.34, i64 0, i64 0
+  %t541 = insertvalue { ptr, i64 } undef, ptr %t540, 0
+  %t542 = insertvalue { ptr, i64 } %t541, i64 1, 1
+  %t543 = call i32 @pt_str(ptr %t538, i32 %t539, { ptr, i64 } %t542)
+  store i32 %t543, ptr %o.addr
+  br label %L144_end
+L143_else:
+  br label %L144_end
+L144_end:
+  %t544 = load i32, ptr %j.addr
+  %t545 = zext i32 %t544 to i64
+  %t546 = mul i64 %t545, 4294967296
+  %t547 = load i32, ptr %o.addr
+  %t548 = zext i32 %t547 to i64
+  %t549 = add i64 %t546, %t548
+  ret i64 %t549
 }
 ; pt_ty_subm -> u64
 define i64 @pt_ty_subm(ptr %sc, ptr %out, i32 %o, ptr %unit, ptr %t, i32 %i, i32 %lt, i32 %ntp, ptr %ags) {

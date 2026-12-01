@@ -111,7 +111,10 @@ def test_store_packages_are_twins() -> None:
         if key == FACADE:
             continue                      # 零函数的门面；见 `FACADE` 的说明
         want = _ref_ir(target)
-        r = subprocess.run([str(stage1), rel], capture_output=True, cwd=str(ROOT))
+        # 孪生判据必须让**这台** stage1 现编：自举 IR 缓存（`driver.lomt`）的键在 PE 上
+        # 拿不到编译器自身摘要，不同构建会共用同一条缓存 —— 本机实测过 27 条假红，
+        # 换 `--no-cache` 后 331 份全部对上（2026-12-01）。缓存键的根因单独修。
+        r = subprocess.run([str(stage1), rel, "--no-cache"], capture_output=True, cwd=str(ROOT))
         got = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
         if want is None and got is None:
             both_refused.append(key)

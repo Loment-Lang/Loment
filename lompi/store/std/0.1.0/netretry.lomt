@@ -1,0 +1,90 @@
+// std/netretry.lomt — 重试退避表 (纯函数)
+//
+// 为什么需要它: 断网重试最容易写错的两处 —— 退避没有上限 (第 10 次等 51 秒), 以及所有
+// 客户端同一时刻重试 (惊群)。这一层只做一件事: 给定"第几次重试", 返回该等多少毫秒。
+// 上限与抖动都在这里, 调用方只负责 sleep 与重试。
+//
+// 形状: `nr_delay_ms(attempt, base_ms, cap_ms, seed) -> ms`
+//   * `attempt` 从 0 开始 (第一次重试前的等待; 首次尝试不等待, 由调用方决定);
+//   * capped exponential: `min(base_ms << attempt, cap_ms)`;
+//   * jitter: 在 d 的 `[d - d/4, d + d/4]` 内, 由 `seed` 决定 (seed=0 -> 下界);
+//   * `seed` 由调用方给 (rng / 时钟都行)—— 库不藏全局状态, 与 `std/rng` 同一约定。
+//
+// 边界: 不 sleep (那是 `os/time` 的事), 不决定重试次数 (调用方决定), 不判哪些错误
+// 可重试 (`sock_retry` 管 -11/-4)。
+//
+// 命名: 公开 `nr_*`。自检 `test_nr_*`。
+
+module netretry
+
+/// 第 `attempt` 次重试该等多少毫秒。
+///
+/// `base_ms == 0` 或 `cap_ms == 0` 时返回 0 (调用方明说"不等待")。
+/// `cap_ms < base_ms` 时先夹到 cap, 再抖动 —— 不返回比 cap 大的值。
+pub fn nr_delay_ms(attempt: u32, base_ms: u32, cap_ms: u32, seed: u32) -> u32 {
+    if base_ms == 0 || cap_ms == 0 {
+        return 0;
+    }
+    let d: u32 = base_ms;
+    let i: u32 = 0;
+    // 先夹后翻倍: `d * 2` 在 d 接近 u32 上限时会回绕, 所以到了 cap 的一半就不再乘。
+    while i < attempt && d < cap_ms {
+        if d > cap_ms / 2 {
+            d = cap_ms;
+        } else {
+            d = d * 2;
+        }
+        i = i + 1;
+    }
+    if d > cap_ms {
+        d = cap_ms;
+    }
+    let span: u64 = (d as u64) / 4;
+    if span == 0 {
+        return d;
+    }
+    let lo: u64 = (d as u64) - span;
+    let room: u64 = span * 2 + 1;
+    let r: u64 = lo + (seed as u64) % room;
+    if r > 4294967295 {
+        return 4294967295;
+    }
+    return r as u32;
+}
+
+// ---------------------------------------------------------------- 自检
+
+fn test_nr_table() -> bool {
+    // base=100, cap=1000, seed=0: 75 / 150 / 300 / 600 / 750 / 750
+    return nr_delay_ms(0, 100, 1000, 0) == 75
+        && nr_delay_ms(1, 100, 1000, 0) == 150
+        && nr_delay_ms(2, 100, 1000, 0) == 300
+        && nr_delay_ms(3, 100, 1000, 0) == 600
+        && nr_delay_ms(4, 100, 1000, 0) == 750
+        && nr_delay_ms(9, 100, 1000, 0) == 750;
+}
+
+fn test_nr_jitter_bounds() -> bool {
+    // d=400, span=100 -> [300, 500]; 100 个种子不许出界。
+    let i: u32 = 0;
+    while i < 100 {
+        let v: u32 = nr_delay_ms(2, 100, 1000, i * 7919);
+        if v < 300 || v > 500 {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn test_nr_zero_and_cap_below_base() -> bool {
+    return nr_delay_ms(3, 0, 1000, 7) == 0
+        && nr_delay_ms(3, 100, 0, 7) == 0
+        && nr_delay_ms(0, 500, 100, 0) == 75;
+}
+
+fn test_nr_seed_changes_delay() -> bool {
+    let a: u32 = nr_delay_ms(2, 100, 1000, 0);
+    let b: u32 = nr_delay_ms(2, 100, 1000, 12345);
+    return a != b;
+}

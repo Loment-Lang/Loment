@@ -4,9 +4,9 @@
 > 判据 `loment_lompi_test::test_the_store_index_is_current` 逐字节比，
 > 改了模块忘了重生成就会红。
 
-合计 **332 个模块**、**2795 个公开函数**。每行末尾括号里是该模块的公开常量。
+合计 **334 个模块**、**2798 个公开函数**。每行末尾括号里是该模块的公开常量。
 
-## std（148 个模块）
+## std（149 个模块）
 
 - **`adler32`** — Adler-32（`AD_MOD`·`AD_INIT`）
   - `adler32_update`, `adler32`, `adler32_str`, `adler32_combine`, `adler32_parts`
@@ -181,6 +181,8 @@
   - `mpk_type_at`, `mpk_head_len`, `mpk_payload_len`, `mpk_count`, `mpk_skip`, `mpk_validate`, `mpk_is_nil`, `mpk_bool`, `mpk_u64`, `mpk_i64`, `mpk_f64bits`, `mpk_f32bits`, `mpk_str_at`, `mpk_str_len`, `mpk_str`, `mpk_ext`, `mpk_arr_first`, `mpk_arr_next`, `mpk_arr_len`, `mpk_arr_at`, `mpk_map_first`, `mpk_map_next`, `mpk_map_get_str`, `mpk_map_get`
 - **`mst`** — 最小生成树: Kruskal 与 Prim（`MST_ERR`·`MST_NONE`）
   - `mst_uf_bytes`, `mst_uf_init`, `mst_uf_find`, `mst_uf_union`, `mst_uf_same`, `mst_uf_components`, `mst_sort_edges`, `mst_kruskal`, `mst_prim`
+- **`netretry`** — 重试退避表 (纯函数)
+  - `nr_delay_ms`
 - **`noise`** — 定点值噪声 / Perlin 噪声 / 分形叠加 (fbm)
   - `nz_value`, `nz_perlin`, `nz_fbm`
 - **`num`** — 整数打包、上下界与夹取（`NUM_SCALE`）
@@ -321,7 +323,7 @@
 - **`stat`** — 文件元信息 (newfstatat)（`STAT_SYS_NEWFSTATAT`·`STAT_IFMT`·`STAT_IFDIR`·`STAT_IFREG`）
   - `stat_path`, `stat_mode`, `stat_exists`, `stat_mode_lit`, `stat_exists_lit`, `stat_is_dir`, `stat_is_reg`, `stat_size`
 
-## internet（11 个模块）
+## internet（12 个模块）
 
 - **`dns`** — DNS 报文的线格式 (RFC 1035 §4): 域名、报文头、查询与应答（`DNS_NO`·`DNS_A`·`DNS_CNAME`·`DNS_NS`·`DNS_AAAA`·`DNS_IN`）
   - `dns_name_encode`, `dns_name_decode`, `dns_hdr_id`, `dns_hdr_rcode`, `dns_hdr_count`, `dns_is_response`, `dns_query_build`, `dns_resp_find`
@@ -332,6 +334,8 @@
 - **`internet`** — 包入口 (互联网库)
 - **`ip`** — IP 地址 (RFC 791 IPv4 / RFC 4291 IPv6) 的文本 <-> 字节
   - `ip_v4_parse`, `ip_v4_fmt`, `ip_v4_fmt_len`, `ip_v4_mask`, `ip_v4_in_net`, `ip_cidr_parse`, `ip_v6_parse`, `ip_v6_fmt`
+- **`resolver`** — DNS 解析器 (A / AAAA, UDP, 超时重发)（`DNS_TRIES`·`DNS_SCRATCH_BYTES`·`DNS_E_RCODE`·`DNS_E_BAD`·`DNS_E_TIMEOUT`·`DNS_E_IO`·`DNS_E_CAP`）
+  - `dns_resolve_at`
 - **`sock`** — socket 的最小一层: 常量、地址结构、开关、关闭、超时（`SOCK_AF_INET`·`SOCK_AF_INET6`·`SOCK_STREAM`·`SOCK_DGRAM`·`SOCK_SOL`·`SOCK_SO_REUSEADDR`·`SOCK_SO_RCVTIMEO`·`SOCK_SO_SNDTIMEO`·`SOCK_MSG_NOSIGNAL`·`SOCK_SHUT_RDWR`·`SOCK_ERR`·`SOCK_EAGAIN`·`SOCK_EINTR`）
   - `sock_addr_in`, `sock_new`, `sock_close`, `sock_shutdown`, `sock_set_recv_timeout`, `sock_reuseaddr`, `sock_retry`
 - **`tcp`** — TCP: 连接、收发、监听、接受
@@ -339,7 +343,7 @@
 - **`tls`** — TLS 1.3 的客户端内核：记录层 + 握手数据结构（`TLS_REC_CCS`·`TLS_REC_ALERT`·`TLS_REC_HANDSHAKE`·`TLS_REC_APPDATA`·`TLS_HS_CLIENT_HELLO`·`TLS_HS_SERVER_HELLO`·`TLS_HS_ENCRYPTED_EXTENSIONS`·`TLS_HS_CERTIFICATE`·`TLS_HS_CERT_VERIFY`·`TLS_HS_FINISHED`·`TLS_SUITE`·`TLS_REC_HDR`·`TLS_GROUP_X25519`）
   - `tls_rec_seal`, `tls_rec_open`, `tls_label_scratch`, `tls_expand_label`, `tls_derive_secret`, `tls_hs_msg`, `tls_hs_type`, `tls_hs_len`, `tls_hs_body`, `tls_client_hello`, `tls_parse_server_hello`, `tls_transcript_scratch`, `tls_transcript_init`, `tls_transcript_add`, `tls_transcript_hash`, `tls_cert_ed25519_spki`, `tls_cert_verify_ed25519`
 - **`udp`** — UDP: 数据报的收发 (带对端地址)
-  - `udp_socket`, `udp_send_to`, `udp_recv_from`
+  - `udp_socket`, `udp_send_to`, `udp_recv_from_len`, `udp_recv_from`
 - **`unixsock`** — AF_UNIX 域套接字：地址、连接、监听、收发、传 fd（`UX_AF_UNIX`·`UX_SOCK_STREAM`·`UX_SOCK_DGRAM`·`UX_MAX_PATH`·`UX_CLOEXEC`·`UX_MSG_NOSIGNAL`·`UX_SOL_SOCKET`·`UX_SCM_RIGHTS`·`UX_ADDR_BYTES`·`UX_SCRATCH`）
   - `ux_addr`, `ux_socket_stream`, `ux_socket_dgram`, `ux_bind`, `ux_listen`, `ux_accept`, `ux_connect`, `ux_listen_path`, `ux_connect_path`, `ux_send`, `ux_recv`, `ux_send_fd`, `ux_recv_fd`, `ux_unlink`
 - **`uri`** — URI 拆解 (RFC 3986 §3) 与相对引用解析 (§5)（`URI_NO`·`URI_REC`·`URI_F_AUTH`·`URI_F_V6`）

@@ -4391,7 +4391,7 @@ fn emit_indirect_call(s: ptr, out: ptr, src: ptr, toks: ptr, nm_tok: u32,
     return close + 1;
 }
 
-fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32) -> u32 {
+fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32, noas: u32) -> u32 {
     if tok_is(src, toks, j, "generation") && tok_kind(toks, j + 1) == 0
             && tok_is(src, toks, j + 2, "(") {   // docs/320 S1：读对象代
         let ci: u32 = find_cap(s, src, toks, j + 1);
@@ -4465,16 +4465,16 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         // 非整数目标 (ptr / bool) 照旧走下面那条"无期望类型求值 + apply_cast"的路 ——
         // 参考 Cast 分支对非整数目标仍传 `want=None`, 两边保持逐字节同形。
         let e0: u32 = j + 1;
-        if tok_is(src, toks, e0, "as") && is_int_ty(src, toks, e0 + 1) {
+        if noas == 0 && tok_is(src, toks, e0, "as") && is_int_ty(src, toks, e0 + 1) {
             set_int_lit(s, lvl, src, toks, j, e0 + 1);
             return e0 + 2;
         }
         let wl: u32 = want;
-        if tok_is(src, toks, e0, "as") {
+        if noas == 0 && tok_is(src, toks, e0, "as") {
             wl = 0;
         }
         set_int_lit(s, lvl, src, toks, j, wl);   // 十进制/十六进制都按十进制内联 (支持 > u32)
-        if tok_is(src, toks, e0, "as") {
+        if noas == 0 && tok_is(src, toks, e0, "as") {
             apply_cast(s, out, src, toks, 0, e0 + 1, lvl);
             return e0 + 2;
         }
@@ -4496,7 +4496,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         }
         let e: u32 = expr_bin(s, out, src, toks, j + 1, 1, lvl, pwant);
         let e1: u32 = e + 1;
-        if tok_is(src, toks, e1, "as") {
+        if noas == 0 && tok_is(src, toks, e1, "as") {
             // from 侧的类型要用**括号里那个表达式**的类型 (`cast_src_type`), 不是
             // 整个转型表达式的类型 —— 后者在 `(v / 256) as u8` 上会直接给出 u8,
             // 于是 `as u8` 被当成同宽转型整个丢掉 (自举驱动第一次踩到)
@@ -4600,7 +4600,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             } else {
                 set_temp_val(s, lvl, z);
             }
-            if tok_is(src, toks, ao + 1, "as") {   // load8(...) as T
+            if noas == 0 && tok_is(src, toks, ao + 1, "as") {   // load8(...) as T
                 apply_cast(s, out, src, toks, 0, ao + 2, lvl);
                 return ao + 3;
             }
@@ -4690,7 +4690,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         if tok_is(src, toks, j, "alloc") {   // M15: bump 分配器
             let k1: u32 = arg1(s, out, src, toks, j + 2, lvl);
             emit_alloc_seq(s, out, src, toks, lvl, lvl, j);
-            if tok_is(src, toks, k1 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k1 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 5, 0, k1 + 2, lvl);
                 return k1 + 3;
             }
@@ -4730,7 +4730,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_val(s, out, lvl + 1);
             emit_str(s, out, " seq_cst\n");
             set_temp_val(s, lvl, at);
-            if tok_is(src, toks, k4 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k4 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 3, 0, k4 + 2, lvl);
                 return k4 + 3;
             }
@@ -4762,7 +4762,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_dec(s, out, use);
             emit_str(s, out, "\n");
             set_temp_val(s, lvl, pe);
-            if tok_is(src, toks, k6 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k6 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 5, 0, k6 + 2, lvl);
                 return k6 + 3;
             }
@@ -4819,7 +4819,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
                 emit_dec(s, out, mask);
                 emit_str(s, out, "\n");
                 set_temp_val(s, lvl, gr);
-                if tok_is(src, toks, k10 + 1, "as") {
+                if noas == 0 && tok_is(src, toks, k10 + 1, "as") {
                     apply_cast_b(s, out, src, toks, 1, 0, k10 + 2, lvl);
                     return k10 + 3;
                 }
@@ -4861,7 +4861,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_dec(s, out, sh);
             emit_str(s, out, "\n");
             set_temp_val(s, lvl, sr);
-            if tok_is(src, toks, k10 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k10 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 1, 0, k10 + 2, lvl);
                 return k10 + 3;
             }
@@ -4900,7 +4900,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
                 emit_str(s, out, " to i32\n");
                 set_temp_val(s, lvl, tr);
             }
-            if tok_is(src, toks, k12 + 1, "as") {   // 只在真写了 `as` 时转换
+            if noas == 0 && tok_is(src, toks, k12 + 1, "as") {   // 只在真写了 `as` 时转换
                 apply_cast_b(s, out, src, toks, fid12, 0, k12 + 2, lvl);
                 return k12 + 3;
             }
@@ -5000,7 +5000,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_dec(s, out, rr);
             emit_str(s, out, " to i32\n");
             set_temp_val(s, lvl, tt);
-            if tok_is(src, toks, kp + 1, "as") {
+            if noas == 0 && tok_is(src, toks, kp + 1, "as") {
                 apply_cast_b(s, out, src, toks, 3, 0, kp + 2, lvl);
                 return kp + 3;
             }
@@ -5054,7 +5054,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_dec(s, out, bb);
             emit_str(s, out, " to i32\n");
             set_temp_val(s, lvl, bz);
-            if tok_is(src, toks, k14 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k14 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 3, 0, k14 + 2, lvl);
                 return k14 + 3;
             }
@@ -5122,7 +5122,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_dec(s, out, nn);
             emit_str(s, out, ", 1\n");
             set_temp_val(s, lvl, cv2);
-            if tok_is(src, toks, c2 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, c2 + 1, "as") {
                 apply_cast(s, out, src, toks, 0, c2 + 2, lvl);
                 return c2 + 3;
             }
@@ -5191,7 +5191,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_str(s, out, ", 1
 ");
             set_temp_val(s, lvl, v2);
-            if tok_is(src, toks, c15 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, c15 + 1, "as") {
                 apply_cast(s, out, src, toks, 0, c15 + 2, lvl);
                 return c15 + 3;
             }
@@ -5288,7 +5288,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
 ");
                 set_temp_val(s, lvl, bv2);
             }
-            if tok_is(src, toks, c17 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, c17 + 1, "as") {
                 apply_cast(s, out, src, toks, 0, c17 + 2, lvl);
                 return c17 + 3;
             }
@@ -5374,7 +5374,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             lab_ref(s, out, wq + 1, "spin");
             emit_str(s, out, " ]\n");
             set_temp_val(s, lvl, rq);
-            if tok_is(src, toks, k20 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k20 + 1, "as") {
                 apply_cast(s, out, src, toks, 0, k20 + 2, lvl);
                 return k20 + 3;
             }
@@ -5462,7 +5462,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             emit_str(s, out, " ]
 ");
             set_temp_val(s, lvl, rq);
-            if tok_is(src, toks, k16 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k16 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 6, 0, k16 + 2, lvl);
                 return k16 + 3;
             }
@@ -5546,7 +5546,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             // `syscall4(...) as u32` 的后缀：结果的类型是 **i64**（内核返回值），
             // 原来这里直接返回，把 `as u32` 整段跳过 —— 参考实现发 `trunc i64 … to i32`，
             // 自举侧发 `ret i32 %t`（操作数是 i64），两个实现分叉且 IR 非法 (#679)。
-            if tok_is(src, toks, ka + 1, "as") {
+            if noas == 0 && tok_is(src, toks, ka + 1, "as") {
                 apply_cast_b(s, out, src, toks, 4, 1, ka + 2, lvl);
                 return ka + 2;
             }
@@ -5584,7 +5584,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
                 emit_str(s, out, " to i32\n");
                 set_temp_val(s, lvl, tra);
             }
-            if tok_is(src, toks, k18 + 1, "as") {
+            if noas == 0 && tok_is(src, toks, k18 + 1, "as") {
                 apply_cast_b(s, out, src, toks, 3, 0, k18 + 2, lvl);
                 return k18 + 3;
             }
@@ -5675,7 +5675,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         }
         pop_subst(s, gsub);
         let ec: u32 = k + 1;
-        if tok_is(src, toks, ec, "as") {   // 调用结果上的 as
+        if noas == 0 && tok_is(src, toks, ec, "as") {   // 调用结果上的 as
             apply_cast(s, out, src, toks, ret, ec + 1, lvl);
             return ec + 2;
         }
@@ -5763,7 +5763,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
             set_temp_val(s, lvl, b2);
         }
         let ev: u32 = av + 1;
-        if tok_is(src, toks, ev, "as") {
+        if noas == 0 && tok_is(src, toks, ev, "as") {
             apply_cast(s, out, src, toks, 0, ev + 1, lvl);
             return ev + 2;
         }
@@ -5797,7 +5797,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         emit_str(s, out, ", 1\n");
         set_temp_val(s, lvl, sv2);
         let cse: u32 = j + 1;
-        if tok_is(src, toks, cse, "as") {
+        if noas == 0 && tok_is(src, toks, cse, "as") {
             apply_cast(s, out, src, toks, 0, cse + 1, lvl);
             return cse + 2;
         }
@@ -5809,7 +5809,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         // `self.consts[name]` 带类型内联同序。
         set_int_lit(s, lvl, src, toks, cvt, cvt - 2);
         let ce: u32 = j + 1;
-        if tok_is(src, toks, ce, "as") {
+        if noas == 0 && tok_is(src, toks, ce, "as") {
             apply_cast(s, out, src, toks, 0, ce + 1, lvl);
             return ce + 2;
         }
@@ -5821,7 +5821,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         if fvi != 4294967295 {
             let _fv: u32 = emit_fn_value(s, out, src, toks, fvi, lvl);
             let ev: u32 = j + 1;
-            if tok_is(src, toks, ev, "as") {
+            if noas == 0 && tok_is(src, toks, ev, "as") {
                 apply_cast(s, out, src, toks, 0, ev + 1, lvl);
                 return ev + 2;
             }
@@ -5865,7 +5865,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         emit_str(s, out, "\n");
         set_temp_val(s, lvl, rl);
         let ie: u32 = iv + 1;   // ']' 之后
-        if tok_is(src, toks, ie, "as") {
+        if noas == 0 && tok_is(src, toks, ie, "as") {
             apply_cast(s, out, src, toks, et, ie + 1, lvl);
             return ie + 2;
         }
@@ -5913,7 +5913,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         emit_str(s, out, "\n");
         set_temp_val(s, lvl, rl2);
         let ie2: u32 = iv2 + 1;
-        if tok_is(src, toks, ie2, "as") {
+        if noas == 0 && tok_is(src, toks, ie2, "as") {
             apply_cast(s, out, src, toks, et2, ie2 + 1, lvl);
             return ie2 + 2;
         }
@@ -5971,7 +5971,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         emit_str(s, out, ")\n");
         set_temp_val(s, lvl, rm);
         let me: u32 = km + 1;
-        if tok_is(src, toks, me, "as") {
+        if noas == 0 && tok_is(src, toks, me, "as") {
             apply_cast(s, out, src, toks, fn_ret(s, mfi), me + 1, lvl);
             return me + 2;
         }
@@ -6016,7 +6016,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
         emit_str(s, out, "\n");
         set_temp_val(s, lvl, rv);
         let fe: u32 = dot + 2;
-        if tok_is(src, toks, fe, "as") {
+        if noas == 0 && tok_is(src, toks, fe, "as") {
             apply_cast(s, out, src, toks, ft, fe + 1, lvl);
             return fe + 2;
         }
@@ -6031,7 +6031,7 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
     emit_str(s, out, ".addr\n");
     set_temp_val(s, lvl, n2);
     let e9: u32 = j + 1;
-    if tok_is(src, toks, e9, "as") {
+    if noas == 0 && tok_is(src, toks, e9, "as") {
         apply_cast(s, out, src, toks, ty, e9 + 1, lvl);
         return e9 + 2;
     }
@@ -6039,12 +6039,12 @@ fn expr_atom(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32)
 }
 
 /// 一元: -x (sub ty 0, v) / !b (xor i1 v, true) / &a / &mut a (数组 -> 切片)
-fn expr_unary(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32) -> u32 {
+fn expr_unary(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32, noas: u32) -> u32 {
     // `*r` 解引用一层（`docs/299` §3.8）。只在**操作数开头**认 `*`：二元乘法走
     // `expr_bin` 的优先级那一支，到不了这里。
     if tok_is(src, toks, j, "*") {
         let it: u32 = expr_type(s, src, toks, j + 1);
-        let e: u32 = expr_unary(s, out, src, toks, j + 1, lvl, 0);
+        let e: u32 = expr_unary(s, out, src, toks, j + 1, lvl, 0, 1);
         let et: u32 = deref_tok(src, toks, it);
         if tok_is(src, toks, et, "ptr") {
             et = CG_TY_U8;             // 裸 `ptr` 的 `*` 按字节读（与参考实现同一条）
@@ -6057,6 +6057,18 @@ fn expr_unary(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32
         emit_val(s, out, lvl);
         emit_str(s, out, "\n");
         set_temp_val(s, lvl, r);
+        // `*r as u64` 的转型在**一元之后**补（#2116）：解引用先按它自己的元素类型读
+        // （`load i32`），`as` 在这一层转 —— 与参考实现的 `Cast(Un(*))` 同形。
+        let dcast: u32 = e;
+        if tok_is(src, toks, dcast, "as") {
+            let df: u32 = et;
+            while tok_is(src, toks, dcast, "as") {
+                apply_cast(s, out, src, toks, df, dcast + 1, lvl);
+                df = dcast + 1;
+                dcast = dcast + 2;
+            }
+            return dcast;
+        }
         return e;
     }
     if tok_is(src, toks, j, "&") {   // M3/M4: 数组 -> 切片 (元素指针 + 个数)
@@ -6100,15 +6112,31 @@ fn expr_unary(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32
     }
     if tok_is(src, toks, j, "-") || tok_is(src, toks, j, "!") {
         let neg: u32 = tok_is(src, toks, j, "-") as u32;
-        let inner: u32 = expr_unary(s, out, src, toks, j + 1, lvl, want);
+        // `-4 as i64` 是 `(-4) as i64`（#2116）：操作数**不吃** `as`（`noas = 1`），
+        // 转型由 `expr_bin` 在**一元之后**补上 —— 参考实现把它放在 `_parse_expr` 那一格。
+        // 原来原子自己吞掉 `as`，`-1 as i64` 就发成"i64 字面量 + 一次同宽转型"，
+        // 而参考（`Cast(Un(-,1))`）是 i32 取负再 `sext`：两边 IR 分叉（store 孪生抓到）。
+        // 参考的 `Cast` 对操作数传 `want=None`，所以那个字面量的期望类型也要清掉。
+        let inner_want: u32 = want;
+        let lit_as: u32 = 0;
+        if tok_kind(toks, j + 1) == 1 && tok_is(src, toks, j + 2, "as") {
+            inner_want = 0;
+            lit_as = 1;
+        }
+        let inner: u32 = expr_unary(s, out, src, toks, j + 1, lvl, inner_want, 1);
         let tt: u32 = expr_type(s, src, toks, j + 1);
+        // 操作数自己那个 `as` 归外层（下表补），所以它**自己的**类型是字面量的缺省 i32，
+        // 不是 `as` 后面的目标类型 —— 别的算法会把 `-4 as i64` 取负成 `sub i64 0, 4`。
+        if lit_as == 1 {
+            tt = 0;
+        }
         // 参考实现的 `Un` 把 `want` 交给内层表达式；内层是**整数字面量**时，
         // 它的类型就是 want（`sock_retry(-11)` 的参数是 i64 ⇒ `sub i64 0, 11`）。
         // 自举侧原来只看字面量的缺省类型（i32），于是同一个实参发成 `sub i32`。
         // 只对字面量这么做：标识符的类型来自它自己，不是调用点的期望。
-        if neg == 1 && want != 0 && tok_kind(toks, j + 1) == 1
-                && want_is_int(src, toks, want) == 1 {
-            tt = want;
+        if neg == 1 && inner_want != 0 && tok_kind(toks, j + 1) == 1
+                && want_is_int(src, toks, inner_want) == 1 {
+            tt = inner_want;
         }
         emit_str(s, out, "  ");
         let n: u32 = new_temp(s, out);
@@ -6124,9 +6152,22 @@ fn expr_unary(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, lvl: u32, want: u32
         }
         emit_str(s, out, "\n");
         set_temp_val(s, lvl, n);
+        // `-4 as i64` 的转型在**一元之后**补（#2116）。参考实现把 `as` 放在
+        // `_parse_expr` 那一格：取负用的是操作数自己的窄类型，转型在取负这一层做
+        // （`sub i32 0, 4` + `zext`），不是先把字面量印成 i64 再取负。
+        let after: u32 = inner;
+        if tok_is(src, toks, after, "as") {
+            let f: u32 = tt;
+            while tok_is(src, toks, after, "as") {
+                apply_cast(s, out, src, toks, f, after + 1, lvl);
+                f = after + 1;
+                after = after + 2;
+            }
+            return after;
+        }
         return inner;
     }
-    return expr_atom(s, out, src, toks, j, lvl, want);
+    return expr_atom(s, out, src, toks, j, lvl, want, noas);
 }
 
 /// `want` 是**整数类型**吗? 只有整数才当二元运算的定宽期望。
@@ -6220,7 +6261,7 @@ fn expr_bin(s: ptr, out: ptr, src: ptr, toks: ptr, j: u32, minp: u32, lvl: u32, 
         }
     }
     let cur: u32 = sub_expr_type(s, src, toks, j);
-    let e: u32 = expr_unary(s, out, src, toks, j, lvl, aw);
+    let e: u32 = expr_unary(s, out, src, toks, j, lvl, aw, 0);
     let i: u32 = e;
     // **链式转型**（#719）：atom 只吃**第一环**，余下的在这里补上 —— 每一环的 from
     // 就是上一环的目标。参考实现是嵌套的 `Cast` 节点，所以链可以任意长；自举侧按

@@ -5,7 +5,7 @@
   "oracle_lines": null,
   "reference_lines": 19044,
   "replay_minutes": null,
-  "seed_bytes": 7510820,
+  "seed_bytes": 7536668,
   "seed_input_cap": 8388608,
   "spec_lines": 347,
   "verifier_lines": 883
@@ -215,8 +215,8 @@
     },
     {
      "path": "loment/selfhost/potato.lomt",
-     "sha256": "acde285655961d9ba0d04bb1bc892457e78ebc954603bc1d3114c64613a44f10",
-     "size": 298422
+     "sha256": "89e5854fa3be9c7c221ef62bfe53c481ad7c098719c5121024f08b59d232d15b",
+     "size": 303380
     },
     {
      "path": "loment/selfhost/switches.lomt",
@@ -224,7 +224,7 @@
      "size": 36014
     }
    ],
-   "sha256": "8dfa2a120f29c9a9b7e6035f07423cf91ee64b82fb751686c1be5127c6e47c05"
+   "sha256": "2a0302dbf4c4330197e21c34677df734e87de609d89f679b2ffbefdabc518e26"
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
@@ -245,8 +245,8 @@
   "provenance_format": 2,
   "seed": {
    "path": "loment/build/selfhost_driver.ll",
-   "sha256": "a42282be7765bfa19ca8bca3cc7c734f72d63ea555e0df8713428f341bf3bb70",
-   "size": 7510820
+   "sha256": "de593f59994e0083bcbbd35113cb51c2e86d3a24de1210dcd2b8e5c218ccadd3",
+   "size": 7536668
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",

@@ -29,6 +29,11 @@ loment/examples/tour.lomt InBounds 6 7
 loment/examples/tour.lomt InDomain 1 2
 loment/lib/lumtui.lomt SummaryContract 22 22
 loment/lib/mem.lomt SummaryContract 5 5
+loment/selfhost/ir_borrow.lomt Exclusive 4 4
+loment/selfhost/ir_borrow.lomt InBounds 1 1
+loment/selfhost/pos/borrow.lomt Exclusive 4 4
+loment/selfhost/pos/borrow.lomt InBounds 1 1
+loment/selfhost/pos/slice_borrow.lomt InBounds 1 2
 loment/tools/lomcli.lomt SummaryContract 246 729
 loment/tools/lomsyscalls.lomt InBounds 6 6
 loment/tools/lomsyscalls.lomt SummaryContract 28 28

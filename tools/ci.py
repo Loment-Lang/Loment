@@ -134,6 +134,8 @@ STATIC_CHECKS = ("lomc_test", "lom_audit", "lomentc_test", "lspe_test", "potato_
                  "lmgr_test",
                  # 独立公证人（`docs/370`）：只读 Potato，零工具链 import。
                  "lnotary_test",
+                 # NotaryCTF 作弊编译器动物园（`docs/385` §6）：9 只作弊变体 + 目录级门禁。
+                 "notaryctf_test",
                  # LMS × LVM 时间桥梁（`docs/363`）：原生 fault ABI 101、`sw_cap` 101、
                  # 默认无 fault 符号、缓存键看见用户开关。
                  "lms_bridge_test",
@@ -405,6 +407,8 @@ SHARD_COST = {
     "loment_caps_test": 99.9,
     "lmgr_test": 6.0,
     "lnotary_test": 1.4,
+    # 2026-12-01（`docs/385` §6）：9 只作弊编译器变体 + 目录门禁，本机实测 ~1.5s。
+    "notaryctf_test": 5.0,
     "lms_bridge_test": 4.1,
     "loment_channel_test": 92.8,
     "loment_choose_matrix_test": 16.7,
@@ -564,10 +568,10 @@ SHARD_COST = {
     "lvm_test": 20.3,
     "lvm_twin_test": 120.0,    # 2026-11-21：本机 Windows 实测 91.1s；sw_tag 判据 M 再加 19 次镜像运行
     "lvm_dismemory_test": 5.0, # 2026-11-21：本机（纯进程内 + 五份手写 IR；K/L 再加几次重排与重跑）
-    # 2026-11-30：纯进程内 + 两个子进程（零 import / 空目录重放），本机实测 ~1.5s。
-    "lvm_receipt_test": 10.0,
-    # 2026-11-30：纯进程内 + 一个子进程（零 import），本机实测 ~0.6s。
-    "lvm_hw_test": 5.0,
+    # 2026-12-01（`docs/384` S3）：19 条判据（含 hw_cap / 双向跨基质重放 / 封印锚定），本机实测 ~3s。
+    "lvm_receipt_test": 15.0,
+    # 2026-12-01（`docs/384` S3）：14 条判据（含 10/10 ELF.CORPUS 86k 事件 + 8 种降级必红），本机实测 ~7.5s。
+    "lvm_hw_test": 25.0,
     "lvm_mirror_t2_test": 60.0,
     "potato_cross": 0.0,
     "potato_test": 9.5,

@@ -4,8 +4,8 @@
 > 上游: `docs/373`（dismemory）· `docs/372`（快照）· `docs/371`（P5/封印）· `docs/364`（sw_tag）·
 > `docs/311`（PE 的 Linux 仿真，另一条并行线）· `docs/367`（原生故障）· issue #2135
 > 深度 4 的后续: `docs/377`（引用 = 类型化路径）
-> 判据: `lvm_dismemory_test`（I/O 与表示不变性）· `lvm_twin_test`（镜像同答）·
-> `lvm_cp_test`（dismemory / sw_tag 快照）· 新增 `lvm_addrless_test`
+> 判据: `lvm_dismemory_test`（21 条，含 I/O、表示不变性与深度 4 路径判据）· `lvm_twin_test`（镜像同答）·
+> `lvm_cp_test`（10 条，含 dismemory / `sw_tag` 快照）
 > 一句话: 第一期把“地址”从 guest 的**代数**里拿掉并写在 O 上；第二期把解释器内部
 > **最后两层**也拿掉 —— 全局坐标（已无）与体内的**字节偏移** —— 并且先让这一档能 I/O。
 

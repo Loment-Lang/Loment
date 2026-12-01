@@ -1313,11 +1313,14 @@ def _hw_events(ir: str):
 
 
 def test_hw_cap_matches_reference_event_by_event() -> None:
-    """判 N：同一份字节码，`sw_cap` 与 `hw_cap` **逐事件同答**（`docs/384` §6 S2）。
+    """判 N：同一份字节码，`sw_cap` / `dismemory` 与 `hw_cap` **逐事件同答**（`docs/384` §6 S2/S3）。
 
-    不是 `rc + stdout` 相同 —— 那对"两个基质走了同一条路"不够。故障面也一样：
-    空指针两边都停在同一条站点的 `F03`。
+    不是 `rc + stdout` 相同 —— 那对"两个基质走了同一条路"不够。覆盖最小闭环 +
+    S3 完整形状（GEP 路径 / 聚合 / 多函数跨帧退休 / `brk` / 堆悬垂 / 系统调用 I/O）
+    以及一条常驻降级必红（吞掉检查必被事件流抓红）。
     """
+    import lvm_dismemory_test as DT  # noqa: PLC0415
+    import lvm_hw  # noqa: PLC0415
     import lvm_receipt  # noqa: PLC0415
 
     for name, ir in (("legal", _HW_PROBE), ("null", _HW_NULL)):
@@ -1327,7 +1330,44 @@ def test_hw_cap_matches_reference_event_by_event() -> None:
         if lvm_receipt.canonical(sw_ev) != lvm_receipt.canonical(hw_ev):
             raise AssertionError(
                 f"{name}: 事件流不同\n  sw={sw_ev}\n  hw={hw_ev}")
-    print("      legal + null：两边 rc 与事件流逐字节同（含 F03 站点）")
+
+    # S3：深度 4 形状语料（GEP/聚合/切片/堆/print_num/str_num）逐事件同答
+    s3_count = 0
+    for name, body in DT._SHAPES.items():
+        ir = DT._ir(
+            DT._SHAPE_BASE.format(name=name, body=body)
+            .replace("choose runtime", "choose runtime\nchoose lvm_dismemory_true")
+        )
+        j_ref, o_ref = lvm_receipt.Journal(), io.BytesIO()
+        with contextlib.redirect_stderr(io.StringIO()):
+            rc_ref = lvm.run_ir(ir, o_ref, None, ["hw-s3"], "t0", journal=j_ref)
+        if not j_ref.closed:
+            j_ref.exit(rc_ref)
+        j_hw, o_hw = lvm_receipt.Journal(), io.BytesIO()
+        rc_hw = lvm_hw.run_ir(ir, out=o_hw, argv=["hw-s3"], journal=j_hw)
+        if not j_hw.closed:
+            j_hw.exit(rc_hw)
+        assert (rc_ref, o_ref.getvalue()) == (rc_hw, o_hw.getvalue()), (
+            name, rc_ref, rc_hw, o_ref.getvalue(), o_hw.getvalue())
+        assert lvm_receipt.canonical(j_ref.events) == lvm_receipt.canonical(j_hw.events), (
+            f"S3 {name}: 事件流分歧")
+        s3_count += 1
+
+    # 常驻降级必红：吞掉 F03 检查后，孪生对拍必红
+    class _SilentNull(lvm_hw.Machine):
+        def load(self, ty, h):
+            if h is None or h == 0:
+                return 0
+            return super().load(ty, h)
+
+    sw_rc, sw_ev = _sw_events(_HW_NULL)
+    j_bad = lvm_receipt.Journal()
+    bad_rc = lvm_hw.run_ir(_HW_NULL, journal=j_bad, machine=_SilentNull())
+    if not j_bad.closed:
+        j_bad.exit(bad_rc)
+    assert bad_rc != sw_rc or lvm_receipt.canonical(j_bad.events) != lvm_receipt.canonical(sw_ev), (
+        "吞掉 F03 检查的降级机逃过了孪生判据")
+    print(f"      legal + null + {s3_count} 份 S3 形状：rc/stdout/事件流逐字节同；降级必红")
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

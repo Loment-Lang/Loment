@@ -741,8 +741,12 @@ def cmd_receipt(a) -> int:
         argv += [a.receipt]
         if a.ir:
             argv += ["--ir", a.ir]
+        if a.seal:
+            argv += ["--seal", a.seal]
     elif a.receipt_cmd == "replay":
         argv += [a.receipt, "--ir", a.ir]
+        if a.as_substrate:
+            argv += ["--as-substrate", a.as_substrate]
     else:
         argv += [a.receipt]
     return lvm_receipt.main(argv)
@@ -1176,7 +1180,7 @@ def main(argv: list[str] | None = None) -> int:
     rce.add_argument("--ir", required=True)
     rce.add_argument("--out", required=True)
     rce.add_argument("--substrate", default="none",
-                     choices=("none", "sw_cap", "sw_tag", "dismemory"))
+                     choices=("none", "sw_cap", "sw_tag", "dismemory", "hw_cap"))
     rce.add_argument("--argv", default=None, help="逗号分隔的 guest 命令行")
     rce.add_argument("--format", default="stream", choices=("stream", "blob"))
     rce.add_argument("--crash-after", type=int, default=None, metavar="N",
@@ -1185,10 +1189,14 @@ def main(argv: list[str] | None = None) -> int:
     rcv = rcsub.add_parser("verify", help="只核收据（不 import 解释器）")
     rcv.add_argument("receipt")
     rcv.add_argument("--ir", default=None, help="顺带核产物绑定")
+    rcv.add_argument("--seal", default=None, help="顺带核静态封印锚定（lvm_seal 产物）")
     rcv.set_defaults(fn=cmd_receipt)
     rcr = rcsub.add_parser("replay", help="第三方重放：只拿收据与产物")
     rcr.add_argument("receipt")
     rcr.add_argument("--ir", required=True)
+    rcr.add_argument("--as-substrate", default=None,
+                     choices=("none", "sw_cap", "sw_tag", "dismemory", "hw_cap"),
+                     help="跨基质重放（如用 hw_cap 重放 dismemory/sw_cap 收据）")
     rcr.set_defaults(fn=cmd_receipt)
     rcs = rcsub.add_parser("show", help="打印收据摘要")
     rcs.add_argument("receipt")

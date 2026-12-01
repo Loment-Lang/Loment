@@ -187,7 +187,7 @@ def test_h_verifier_is_zero_import() -> None:
 import sys
 class Block:
     def find_spec(self, name, path=None, target=None):
-        if name.split(".")[0] in {{"lvm", "lomelf", "lomentc", "lvm_t2", "lvm_t3", "lomlib"}}:
+        if name.split(".")[0] in {{"lvm", "lvm_hw", "lvm_seal", "lomelf", "lomentc", "lvm_t2", "lvm_t3", "lomlib"}}:
             raise ImportError("blocked: " + name)
         return None
 sys.meta_path.insert(0, Block())
@@ -332,6 +332,108 @@ def test_o_loment_receipt_verify_cli() -> None:
         assert bad.returncode == 1, (bad.returncode, bad.stdout, bad.stderr)
         assert "REFUSED" in bad.stderr, bad.stderr
     print("      loment receipt verify：好 0 / 篡改 1")
+
+
+def test_p_hw_cap_emit_verify_and_stream() -> None:
+    """判 P（`docs/384` S3）：`hw_cap` 第二实现可产出 v1 / v2 收据并独立核验与重放。"""
+    rec, rc, _out = lvm_receipt.emit(FAULT_IR, "hw_cap", ["prog"])
+    assert rc == 101 and rec["substrate"] == "hw_cap", (rc, rec)
+    got = lvm_receipt.verify(rec, FAULT_IR)
+    assert got["ok"], _codes(got["reasons"])
+
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        out = d / "hw.rct"
+        rc2 = lvm_receipt.emit_stream(FAULT_IR, str(out), "hw_cap", ["prog"])
+        assert rc2 == 101, rc2
+        data = out.read_bytes()
+        g2 = lvm_receipt.verify_any(data, FAULT_IR)
+        assert g2["ok"] and g2["proven"] == 3, g2
+        r2 = lvm_receipt.replay_any(FAULT_IR, data)
+        assert r2["verdict"]["ok"] and r2["rc"] == 101, r2
+    print("      hw_cap：v1 与 v2 流式收据 emit / verify / replay 全绿")
+
+
+def test_q_cross_substrate_replay_time_bridge() -> None:
+    """判 Q（时间桥梁）：`dismemory` 收据由独立 `hw_cap` 逐事件重放，反之亦然（含 CLI）。"""
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "prog.ll").write_text(FAULT_IR, encoding="utf-8")
+        # 1) dismemory 产出 v2 流式收据 -> 经 loment CLI 用 hw_cap 跨基质重放
+        r1 = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "emit",
+             "--ir", "prog.ll", "--out", "dis.rct", "--substrate", "dismemory"],
+            cwd=str(d), capture_output=True, text=True)
+        assert r1.returncode == 0, (r1.returncode, r1.stdout, r1.stderr)
+        rp1 = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "replay",
+             "dis.rct", "--ir", "prog.ll", "--as-substrate", "hw_cap"],
+            cwd=str(d), capture_output=True, text=True)
+        assert rp1.returncode == 0 and "replay ok" in rp1.stdout, (
+            rp1.returncode, rp1.stdout, rp1.stderr)
+
+        # 2) hw_cap 产出 v2 流式收据 -> 经 loment CLI 用 dismemory 反向重放
+        r2 = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "emit",
+             "--ir", "prog.ll", "--out", "hw.rct", "--substrate", "hw_cap"],
+            cwd=str(d), capture_output=True, text=True)
+        assert r2.returncode == 0, (r2.returncode, r2.stdout, r2.stderr)
+        rp2 = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "replay",
+             "hw.rct", "--ir", "prog.ll", "--as-substrate", "dismemory"],
+            cwd=str(d), capture_output=True, text=True)
+        assert rp2.returncode == 0 and "replay ok" in rp2.stdout, (
+            rp2.returncode, rp2.stdout, rp2.stderr)
+    print("      时间桥梁双向跨基质重放：dismemory <-> hw_cap 逐事件一致")
+
+
+def test_r_seal_anchor_binds_receipt_to_static_seal() -> None:
+    """判 R（`docs/384` §7.1）：静态封印锚定动态收据（零 import `lvm_seal`）。"""
+    import lvm_seal  # noqa: PLC0415
+
+    seal = lvm_seal.build_seal(FAULT_IR, "sw_cap")
+    other_seal = lvm_seal.build_seal(OK_IR, "sw_cap")
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "prog.ll").write_text(FAULT_IR, encoding="utf-8")
+        (d / "good.seal").write_text(json.dumps(seal), encoding="utf-8")
+        (d / "other.seal").write_text(json.dumps(other_seal), encoding="utf-8")
+        bad_seal = json.loads(json.dumps(seal))
+        bad_seal["artifact"]["site_count"] += 1
+        (d / "tampered.seal").write_text(json.dumps(bad_seal), encoding="utf-8")
+        lvm_receipt.emit_stream(FAULT_IR, str(d / "out.rct"), "hw_cap")
+
+        ok = subprocess.run(
+            [sys.executable, str(TOOLS / "loment.py"), "receipt", "verify",
+             "out.rct", "--ir", "prog.ll", "--seal", "good.seal"],
+            cwd=str(d), capture_output=True, text=True)
+        assert ok.returncode == 0 and "seal_anchor" in ok.stdout, (
+            ok.returncode, ok.stdout, ok.stderr)
+
+        for fname, needle in (("other.seal", "seal anchor"),
+                              ("tampered.seal", "tampered")):
+            bad = subprocess.run(
+                [sys.executable, str(TOOLS / "loment.py"), "receipt", "verify",
+                 "out.rct", "--ir", "prog.ll", "--seal", fname],
+                cwd=str(d), capture_output=True, text=True)
+            assert bad.returncode == 1 and needle in bad.stderr, (
+                fname, bad.returncode, bad.stdout, bad.stderr)
+    print("      静态封印锚定：匹配绿 / 错产物封印红 / 篡改封印红")
+
+
+def test_s_cross_substrate_replay_catches_resealed_forgery() -> None:
+    """判 S（`docs/384` §7.1 / §7.6）：重算了链与外哈希的伪造收据，单独 verify 过，
+    但交给独立第二实现 `hw_cap` 跨基质重放必红。
+    """
+    rec, _, _ = _emit()
+    # 攻击者把 F01 伪造成 F02，并完整重算链头与外哈希
+    rec["events"][-1]["fault"] = "F02"
+    rec["head"] = lvm_receipt.chain(rec["events"])
+    _resum(rec)
+    assert lvm_receipt.verify(rec, FAULT_IR)["ok"], "重封伪造本应对无密钥 verify 自洽"
+    rp = lvm_receipt.replay(FAULT_IR, rec, as_substrate="hw_cap")
+    assert not rp["verdict"]["ok"] and any("diverges" in r for r in rp["verdict"]["reasons"]), rp
+    print("      重封伪造（F01->F02 + 重算链与 sum）：verify 自洽，独立 hw_cap 重放抓红")
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

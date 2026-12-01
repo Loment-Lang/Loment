@@ -20,7 +20,8 @@ loment_comefor_test 12
 loment_choose_matrix_test 27
 lmgr_test 8
 lnotary_test 53
-lms_bridge_test 5
+notaryctf_test 10
+lms_bridge_test 6
 loment_extblock_test 7
 loment_multilang_test 2
 loment_ctrans_test 21
@@ -114,8 +115,8 @@ lvm_cap_test 11
 lvm_cp_test 10
 lvm_seal_test 11
 lvm_dismemory_test 21
-lvm_receipt_test 15
-lvm_hw_test 6
+lvm_receipt_test 19
+lvm_hw_test 14
 lvm_perf_test 3
 loment_invariant_test 2
 loment_caps_test 11

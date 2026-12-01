@@ -1,11 +1,14 @@
 # 384 · 运行收据：事件流是第二实现的判据
 
-> 状态: **S1 已落**（2026-11-30）：解释器侧事件流 + v1/v2 收据 + 零 import 验证器 +
-> 第三方重放 + `loment receipt` 前门 + 崩溃回放 demo；`hw_cap` 第二实现尚未落（S2）
+> 状态: **S1–S4 已落**（2026-11-30 S1/S2，2026-12-01 S3/S4）：解释器侧事件流 + v1/v2 收据 +
+> 零 import 验证器 + 静态封印锚定 + `loment receipt` 前门（含 `--substrate hw_cap` /
+> `--as-substrate` 双向跨基质重放 / `--seal`）+ 独立 `hw_cap` 完整能力路径机（`tools/lvm_hw.py`）+
+> 8 种常驻降级必红判据 + S4 文档对账
 > 上游: `docs/360`（时间桥梁：`sw_cap` 第一实现 / `hw_cap` 第二实现）·
 > `docs/371`（封印、独立验证器、派生衰减）· `docs/373` §3.5（观察代数 O）·
 > `docs/375` §6（双模拟声明）· `docs/377`（引用 = 路径）· `docs/264`（跨档同答）
-> 判据: `tools/lvm_receipt_test.py`（15 条）
+> 判据: `tools/lvm_receipt_test.py`（19 条）· `tools/lvm_hw_test.py`（14 条）·
+> `tools/lvm_twin_test.py::test_hw_cap_matches_reference_event_by_event`
 > 一句话: **第二实现的意义是"同一条指令在两边落同一个事件"，不是"rc 和 stdout 碰巧一样"。
 > 把事件流折成哈希链，就成了可交给第三方的收据。**
 > 编号: `docs/382` 是对位矩阵（#2155）、`docs/383` 是发布清单（#2159）、
@@ -220,9 +223,25 @@ $ loment receipt verify full.rct --ir prog.ll
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | **S1** ✅ | 事件流 + 哈希链 + 零 import 验证器 + 第三方重放 | `lvm_receipt_test` 15/15 |
-| **S2** ◐ | `tools/lvm_hw.py`：独立的最小基质（不 import `lvm`），已落 `alloca`/`load`/`store`/`add`/`sub`/`icmp`/`br`/`ret`，句柄 = `(slot, gen)` | 合法 + 空指针故障上 `hw_cap` 与 `sw_cap` **逐事件同**（`lvm_twin_test::test_hw_cap_matches_reference_event_by_event`）；`lvm_hw_test` 6/6 |
-| **S3** | 完整形状：GEP 路径、聚合、`brk`/`call`、退休跨函数、以及 `hw_cap` 降级必红的常驻判据 | 语料全集逐事件同；降级（少一条检查/换站点/不停）都有常驻用例 |
-| **S4** | CLI 收口 + 文档对账（`docs/371` 价格表、条数、`docs/375` 的 `lvm_addrless_test`、`docs/377` 状态行） | `loment_docs_test` 绿；`lvm` 套件全绿 |
+| **S2** ✅ | `tools/lvm_hw.py`：独立的最小基质（不 import `lvm`），落 `alloca`/`load`/`store`/`add`/`sub`/`icmp`/`br`/`ret`，句柄 = `(slot, gen)` | 合法 + 空指针故障上 `hw_cap` 与 `sw_cap` **逐事件同**；`lvm_hw_test` 6/6（PR #2167） |
+| **S3** ✅ | 完整能力路径机（GEP 路径、聚合逐叶、全局/多函数与帧退休、堆 `alloc`/`free`、`brk` 与虚拟系统调用、标签能力格防洗白）、`lvm_receipt` 接通 `hw_cap` + 双向跨基质重放 + 静态封印锚定、以及 8 种常驻降级必红判据 | `lvm_hw_test` 14/14（含 11 份深度 4 形状/示例 + `ELF.CORPUS` 10/10 共 86,272 事件 + 8 种降级必红）；`lvm_receipt_test` 19/19；`lvm_twin_test` 逐事件同 |
+| **S4** ✅ | CLI 收口（`loment receipt emit --substrate hw_cap` / `verify --seal` / `replay --as-substrate`）+ 文档对账（`docs/371` 价格表与条数、`docs/375` 判据名、`docs/377` 状态行、`docs/383` §2 `hw_cap` 状态） | `loment_docs_test` 7/7；`loment_tools_test` 66/66；`lvm` 套件全绿 |
+
+### 6.2 S3/S4 的 checkpoint（已落，2026-12-01）
+
+* **`tools/lvm_hw.py`（1,379 行 / 53,597 字节，纯标准库）**：独立 IR 解析器、类型系统、
+  稀疏路径槽表（`Slot.cells`，无平坦 `bytearray`）、能力句柄 `Handle(slot, gen, path, leaf)`、
+  标签能力防经内存洗白（`store ptr` 后 `load i64` ⇒ `F04`）、多函数栈帧返回即退休（跨函数逃逸
+  ⇒ `F02`）、`__loment_alloc`/`__loment_free` 堆对象、`brk` 只认堆根（非根 `F05`）、
+  `write`/`read`/`openat`/`close`/`getpid`/`uname`/虚拟钟 `201`/`228`/`exit` 与 `command_main` / `llvm.trap`。
+* **语料逐事件同答**：11 份深度 4 形状与示例（788 条事件）、`ELF.CORPUS` 10/10（含 `lumtui_demo`
+  等共 86,272 条事件）、6 份无 `ptrtoint` 的共享 `sw_cap` IR 均与参考实现 `rc + stdout +` 规范事件流逐字节同。
+* **常驻降级必红（`lvm_hw_test::test_m_downgrades_are_caught_by_per_event_twin`）**：
+  8 种降级子类（吞 `F01`/`F02`/`F03`/`F04`/`F05`、偏移故障站点 `idx+1`、吞停机伪装 `exit(0)`、
+  漏记一条指令事件）在基线健康机全绿的前提下，8/8 被逐事件对拍抓红。
+* **时间桥梁收据闭环（`lvm_receipt_test` P–S）**：`dismemory <-> hw_cap` 双向跨基质流式重放通过；
+  静态封印 `--seal` 零 import 锚定动态收据；重算了链头与外哈希的伪造收据（`F01 -> F02`）
+  能骗过无密钥静态 `verify`，但交给独立 `hw_cap` 跨基质重放即红。
 
 ### 6.1 S2 的 checkpoint（已落，2026-11-30）
 
@@ -252,13 +271,12 @@ python tools/lvm_twin_test.py    -> 16/17 红：test_hw_cap_matches_reference_ev
 
 ## 7. 我不主张
 
-1. **不主张收据能抓"重封过的篡改"**。链与外哈希都是**无密钥**的：攻击者把事件、
-   链、外哈希全部重算，得到一份自洽的新收据。抓它要靠**封印/公证人**把 `sum`
-   锚到产物之外（`docs/370` 的 lawspace 绑的是产物字节；收据锚定是 S3 的活）。
-   今天的主张只有一句：**没有重封的篡改一律红**。
-2. **不主张 `hw_cap` 已完整。** S2 只落了最小闭环（单函数、8 条指令、无 GEP / 聚合 /
-   `brk` / `call`）；完整形状是 S3。**也不主张它等于真硅**：它是模拟器里的第二实现，
-   `W6.cheri_silicon` 仍是假设 —— 封印里 `hw_cap` 在本机仍然**降级**。
+1. **不主张单靠无密钥静态 `verify` 能抓"重封过的篡改"**。链与外哈希都是**无密钥**的：
+   攻击者把事件、链、外哈希全部重算，仍能得到一份对无密钥 `verify` 自洽的新收据。
+   抓重封伪造靠两条正交手段：① `verify --seal` 把收据锚定到静态封印（`lvm_receipt_test` R）；
+   ② `replay --as-substrate hw_cap` 交由独立第二实现重跑并逐事件对拍（`lvm_receipt_test` S）。
+2. **不主张 `hw_cap` 等于真硅。** S3 已补齐深度 4 形状语料与 `ELF.CORPUS` 所需的完整指令与能力路径机，
+   但它仍是本世代软件模拟器里的第二实现，`W6.cheri_silicon` 仍是假设 —— 封印里 `hw_cap` 在本机仍然**降级**。
 3. **不主张 t2 / t3 有收据。** 带 journal 的 `run_ir` 对这两档点名拒；
    它们的事件语义还没定义。
 4. **不主张跨实现 dismemory 快照。** 与 `docs/375` §2.5 同一条边界。

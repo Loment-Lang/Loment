@@ -40,6 +40,7 @@ SITE_GRADES = frozenset({"proven", "checked", "unsafe"})
 SITE_RULES = frozenset({"R1", "R2", "R3", "R4"})
 SITE_FAULTS = frozenset({"F01", "F02", "F03"})
 SITE_EDGES = frozenset({"fault", "abort", "skip"})
+SITE_GC_TIERS = frozenset({"L1", "L2"})
 
 #: 规则表。改一条就换哈希；推导里的 `kernel.rules_sha256` 随之失效。
 RULES = ("AX-K", "AX-S", "PARSE", "TV-L1", "TV-L2", "LINK",
@@ -623,6 +624,7 @@ def _check_sites(table: dict) -> None:
     if not isinstance(sites, list):
         raise Reject("L0Safe: site table has no sites list")
     seen: set[tuple[str, str, int]] = set()
+    r4_alloc: dict[tuple[str, str, int], str] = {}
     proven = checked = unsafe = 0
     for s in sites:
         if not isinstance(s, dict) or not isinstance(s.get("fn"), str) or \
@@ -646,6 +648,24 @@ def _check_sites(table: dict) -> None:
                 raise Reject("L0Safe: schema 2 site claims schema 3 fields")
             if schema >= 2 and ("edge" in s or "fault" in s):
                 raise Reject("L0Safe: proven site has an edge/fault")
+            if s.get("rule") == "R4":
+                g = s.get("gc")
+                if not isinstance(g, dict) or g.get("tier") not in SITE_GC_TIERS \
+                        or g.get("free") is not False:
+                    raise Reject("L0Safe: R4 site gc block is malformed")
+                at = g.get("alloc_at")
+                if not isinstance(at, dict) or not isinstance(at.get("fn"), str) \
+                        or not isinstance(at.get("blk"), str) \
+                        or not isinstance(at.get("idx"), int) \
+                        or isinstance(at.get("idx"), bool):
+                    raise Reject("L0Safe: R4 site gc.alloc_at is malformed")
+                akey = (at["fn"], at["blk"], at["idx"])
+                prev_t = r4_alloc.get(akey)
+                if prev_t is not None and prev_t != g["tier"]:
+                    raise Reject("L0Safe: R4 alloc site claims conflicting tiers")
+                r4_alloc[akey] = g["tier"]
+            elif "gc" in s:
+                raise Reject("L0Safe: non-R4 site carries gc")
         elif s["grade"] == "checked":
             checked += 1
             if schema >= 2:
@@ -668,19 +688,40 @@ def _check_sites(table: dict) -> None:
             "checked": checked, "unsafe": unsafe}
     if not isinstance(counts, dict) or any(counts.get(k) != v for k, v in want.items()):
         raise Reject("L0Safe: site counts do not match")
-    # `docs/385` G2 尾巴 / G3：`gc_sites` 属于 schema 3；schema 3 有 R4 就必须带它，
-    # 否则两账交叉空跑。
-    r4_alloc = {tuple(s["gc"]["alloc_at"][k] for k in ("fn", "blk", "idx"))
-                for s in sites
-                if s.get("rule") == "R4" and isinstance(s.get("gc"), dict)
-                and isinstance(s["gc"].get("alloc_at"), dict)}
+    # `docs/385` G2 尾巴 / G3 / G4：`gc_sites` 属于 schema 3；schema 3 有 R4 就必须带它，
+    # 键集 ⊆ {l1, l2}，且 R4 点名数不可超过 `gc_sites`。
     if schema == 2 and "gc_sites" in table:
         raise Reject("L0Safe: schema 2 site table carries gc_sites")
     if schema == 3 and "gc_sites" not in table and r4_alloc:
         raise Reject("L0Safe: schema 3 has R4 sites but no gc_sites")
+    gs = table.get("gc_sites")
+    if gs is not None:
+        if not isinstance(gs, dict) or any(
+                not isinstance(v, int) or isinstance(v, bool) or v < 0
+                for v in gs.values()):
+            raise Reject("L0Safe: gc_sites must map to non-negative integers")
+        if set(gs) - {"l1", "l2"}:
+            raise Reject("L0Safe: gc_sites has unknown tier key")
+        for tier in ("L1", "L2"):
+            claimed = sum(1 for t in r4_alloc.values() if t == tier)
+            if claimed > gs.get(tier.lower(), 0):
+                raise Reject(f"L0Safe: R4 {tier} claims exceed gc_sites")
     body = {k: v for k, v in table.items() if k != "seal"}
     if table.get("seal") != _sha(_canon(body)):
         raise Reject("L0Safe: site table seal mismatch")
+
+
+def _check_gc_cross(doc: dict, table: dict) -> None:
+    """R4 两账交叉（`docs/380` / `docs/389`）：`gc_sites` 必须逐档等于 `gc_ladder`。"""
+    gs = table.get("gc_sites")
+    if not isinstance(gs, dict):
+        return
+    ladder = doc.get("gc_ladder")
+    if not isinstance(ladder, dict):
+        raise Reject("L0Safe: site table has gc_sites but potato has no gc_ladder")
+    for tier, got in gs.items():
+        if got != ladder.get(tier):
+            raise Reject(f"L0Safe: gc_sites.{tier} disagrees with gc_ladder.{tier}")
 
 
 def _check_fault_coverage(doc: dict, table: dict) -> None:
@@ -727,6 +768,7 @@ def _check_l0_safe(j) -> None:
     if sites is not None:
         _check_sites(sites)
         _check_fault_coverage(potato, sites)
+        _check_gc_cross(potato, sites)
 
 
 def _deviations(units: list[list[dict]]) -> list[dict]:

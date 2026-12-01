@@ -167,7 +167,12 @@ SR5 的判据里有一行**反证断言**：`verify_gc_cross` 对删掉 `gc_site
 每个变体一条"必须被拒"，还要一条**目录级**判据 ——"作弊编译器目录非空，且每个变体的产物
 都被拒"，防止有人把变体静默删掉换取绿灯。
 
-**本刀（2026-11-30）收进两只**：generation liar（SR4）与 account dropper（SR5），
-两条判据里都带"原来为什么漏"的反证；剩下三只（漏写站点 / 删检查 / 错范围之外的组合）
-留在下一刀，届时另开 `tools/notaryctf_test.py` 做目录级判据，不再往 `lnotary_test`
-里堆变体 —— 动物园属于对抗语料，不属于公证人的自洽判据。
+**2026-11-30 首刀**：收进两只 —— generation liar（SR4）与 account dropper（SR5），
+两条判据里都带"原来为什么漏"的反证。
+
+**2026-12-01 完整动物园已落地（`tools/notaryctf_test.py`，10 条判据）**：补齐全部 9 只作弊编译器变体
+（`site_omitter` / `ladder_shifter` / `guard_stripper` / `edge_liar` / `generation_liar` /
+`account_dropper` / `range_smuggler` / `gc_sites_underreporter`+G4 / `receipt_forger`）
+及目录级门禁（非空且全改产物、全被捕获）。先红实跑直接抓出独立信任内核 `tools/trust_kernel.py`
+的两处真实漏检（缺 `_check_gc_cross` 导致放过 `ladder_shifter`，缺 R4 计数上界与 G4 键集检查导致放过
+`gc_sites_underreporter`），同次修复后 `notaryctf_test` 10/10 绿。

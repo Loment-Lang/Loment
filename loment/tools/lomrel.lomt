@@ -268,6 +268,7 @@ tools/loment_ir_diff.py
 tools/loment_rule_parity.py
 tools/loment_lms_test.py
 tools/lnotary_test.py
+tools/notaryctf_test.py
 tools/lms_sites.py
 tools/lms_bridge_test.py
 tools/loment_channel.py

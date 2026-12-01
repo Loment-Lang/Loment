@@ -133,23 +133,17 @@ class LmsBridgeTest(unittest.TestCase):
             self.skipTest("wsl_unavailable: 本机跑不了 ELF")
         self.assertEqual(rc, 101, f"原生 F01 应退出 101，得到 {rc}")
 
-    # B · LVM sw_cap：F01 = 101 + 站点 —— **不进地板**（今天跑不了，见 `main`）
-    def probe_lvm_sw_cap(self) -> None:
-        """`--substrate` 在 `docs/362` 那条线上；本树还没有它。
-
-        `ci.py --budget-vs` 明令「新判据生来就跳过」不算数（跳过表只许变短），所以
-        这一条**不登记**成 `test_`。基质合进来之后把它改回 `test_lvm_sw_cap_exits_101_with_site`
-        并登记地板/跳过账 —— 在那之前它是手动探针：
-
-            LOMENT_LVM=<那棵树>/tools/lvm.py python tools/lms_bridge_test.py --probe-lvm
-        """
-        if "--substrate" not in LVM.read_text(encoding="utf-8"):
-            raise AssertionError("substrate_not_merged: tools/lvm.py 还没有 --substrate")
+    # B · LVM sw_cap：F01 = 101 + 站点（`docs/362` 已合入，由手动探针升格为常驻判据）
+    def test_lvm_sw_cap_exits_101_with_site(self) -> None:
+        """同一语义的探针在 `--substrate sw_cap` 下退出 101，并在 stderr 点名站点。"""
         r = subprocess.run([sys.executable, str(LVM), str(self.tmp / "lvm.lomt"),
                             "--substrate", "sw_cap"],
                            cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 101, r.stdout + r.stderr)
         self.assertRegex(r.stderr, r"F01 bounds violation at .+:.+#\d+")
+
+    # 向后兼容别名（供 `--probe-lvm` 手动调用）
+    probe_lvm_sw_cap = test_lvm_sw_cap_exits_101_with_site
 
     # C · 默认档没有 fault ABI
     def test_default_artifact_has_no_fault_symbol(self) -> None:

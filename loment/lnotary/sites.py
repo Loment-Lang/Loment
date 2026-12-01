@@ -158,11 +158,13 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
             unknown = set(gs) - {"l1", "l2"}
             if unknown:
                 _err(out, "LNT-SITES", f"gc_sites 有不认识的键 {sorted(unknown)}")
-            l1_claimed = sum(1 for t in r4_alloc.values() if t == "L1")
-            if gs.get("l1", 0) < l1_claimed:
-                _err(out, "LNT-SITES",
-                     f"R4 站点点名的 L1 分配点有 {l1_claimed} 个，"
-                     f"gc_sites.l1 只有 {gs.get('l1')}")
+            for tier in ("L1", "L2"):
+                claimed = sum(1 for t in r4_alloc.values() if t == tier)
+                key = tier.lower()
+                if claimed > gs.get(key, 0):
+                    _err(out, "LNT-SITES",
+                         f"R4 站点点名的 {tier} 分配点有 {claimed} 个，"
+                         f"gc_sites.{key} 只有 {gs.get(key)}")
     body = {k: v for k, v in table.items() if k != "seal"}
     want_seal = sha256_hex(canonical_bytes(body))
     if table.get("seal") != want_seal:

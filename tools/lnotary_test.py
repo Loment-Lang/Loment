@@ -264,6 +264,14 @@ class LNotaryTest(unittest.TestCase):
     def _site_table(self) -> dict:
         return self._table_for(self._SITES_SRC, "sites")[0]
 
+    @staticmethod
+    def _reseal(table: dict) -> None:
+        """改完字段重算封印 —— 让反例红在**它该红的那条规则**上，而不是红在封印。"""
+        from lnotary import sites
+
+        body = {k: v for k, v in table.items() if k != "seal"}
+        table["seal"] = sites.sha256_hex(sites.canonical_bytes(body))
+
     # Q · 真站点表被接受
     def test_site_table_is_accepted(self) -> None:
         from lnotary import sites
@@ -728,7 +736,7 @@ class LNotaryTest(unittest.TestCase):
             self.assertEqual(g["tier"], "L1", s)
             self.assertIs(g["free"], False, s)
             self.assertEqual(g["alloc_at"]["fn"], "_start", s)
-        self.assertEqual(table.get("gc_sites"), {"l1": 1}, table)
+        self.assertEqual(table.get("gc_sites"), {"l1": 1, "l2": 0}, table)
         self.assertEqual(sites.verify_sites(table), [])
         self.assertEqual(sites.verify_gc_cross(table, doc), [])
 
@@ -786,7 +794,95 @@ class LNotaryTest(unittest.TestCase):
         doc["gc_ladder"]["l1"] = 0
         doc["gc_ladder"]["l3"] = 1
         errs = sites.verify_gc_cross(table, doc)
-        self.assertTrue(any(e.code == "LNT-GC" for e in errs), errs)#: `loment_tools_test::test_every_criterion_is_registered` 要看见它们；
+        self.assertTrue(any(e.code == "LNT-GC" for e in errs), errs)
+
+    # ---- R4/L2 · 块纪元（docs/385） -----------------------------------------
+
+    #: 循环体内分配、体内用、体内不外逃 —— `lomentc._l2_ok` 的四条边界全满足，
+    #: 编译器于是自己开纪元：体首存前沿、体尾写回（`docs/210` §2.3）。
+    _L2_SRC = ("module r4l2\nchoose lvm\nchoose runtime\nchoose gc_auto_alpha\n\n"
+               "fn _start() -> u32 {\n"
+               "    let n: u32 = 16;\n"
+               "    let s: u32 = 0;\n"
+               "    let i: u32 = 0;\n"
+               "    while i < 4 {\n"
+               "        let p: ptr = alloc(n);\n"
+               "        store8(p, 0, 3);\n"
+               "        s = s + load8(p, 0);\n"
+               "        i = i + 1;\n"
+               "    }\n"
+               "    return s;\n"
+               "}\n")
+
+    #: 同一份源、只多一句 `keep = p`（逃逸）⇒ 纪元整格取消，编译器不写回前沿。
+    _L2_ESCAPE_SRC = _L2_SRC.replace(
+        "        store8(p, 0, 3);\n",
+        "        store8(p, 0, 3);\n        keep = p;\n").replace(
+        "fn _start() -> u32 {", "fn _start(keep: ptr) -> u32 {")
+
+    # AP · 正例：L2 纪元的站点 ⇒ proven + rule R4 + gc.tier L2；两账对得上
+    def test_l2_epoch_sites_are_r4(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._L2_SRC, "r4l2")
+        r4 = [s for s in table["sites"] if s.get("rule") == "R4"]
+        self.assertTrue(r4, table["sites"])
+        for s in r4:
+            self.assertEqual(s["grade"], "proven", s)
+            self.assertEqual(s["gc"]["tier"], "L2", s)
+            self.assertIs(s["gc"]["free"], False, s)
+            self.assertEqual(s["gc"]["alloc_at"]["fn"], "_start", s)
+        self.assertEqual(table.get("gc_sites"), {"l1": 0, "l2": 1}, table)
+        self.assertEqual(sites.verify_sites(table), [])
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+
+    # AQ · 反例·少报：站点仍标 L2，但表尾 `gc_sites.l2` 抹成 0 ⇒ LNT-SITES
+    # （只查 L1 的那一版对这条**不红** —— 它专门钉"L2 的计数也得对账"）
+    def test_l2_claim_exceeding_gc_sites_is_rejected(self) -> None:
+        from lnotary import sites
+
+        table, _ = self._table_for(self._L2_SRC, "r4l2")
+        r4 = [s for s in table["sites"] if s.get("rule") == "R4"]
+        self.assertTrue(r4, table["sites"])
+        for s in r4:
+            self.assertEqual(s["gc"]["tier"], "L2", s)
+        table["gc_sites"]["l2"] = 0
+        self._reseal(table)
+        errs = sites.verify_sites(table)
+        self.assertTrue(any(e.code == "LNT-SITES" for e in errs), errs)
+
+    # AR · 反例·两账对不上：只改 gc_ladder.l2（gc_sites.l2 不动）⇒ LNT-GC
+    def test_l2_ladder_cross_mismatch_is_rejected(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._L2_SRC, "r4l2")
+        self.assertEqual(table["gc_sites"].get("l2"), 1, table)
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+        doc["gc_ladder"]["l2"] = 0
+        errs = sites.verify_gc_cross(table, doc)
+        self.assertTrue(any(e.code == "LNT-GC" for e in errs), errs)
+
+    # AS · 旧产物：schema 3 的老表没有 gc_sites.l2 —— 照收，不迁移
+    def test_l1_only_table_is_still_accepted(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._R4_SRC, "r4")
+        table["gc_sites"].pop("l2", None)   # 这就是本次改动之前那一版的形状
+        self._reseal(table)
+        self.assertEqual(sites.verify_sites(table), [])
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+
+    # AT · 反例·逃逸：`keep = p` 让整格取消 ⇒ 普查器不冒认 L2
+    def test_escaped_alloc_is_not_an_epoch(self) -> None:
+        from lnotary import sites
+
+        table, doc = self._table_for(self._L2_ESCAPE_SRC, "r4l2esc")
+        self.assertEqual(table.get("gc_sites"), {"l1": 0, "l2": 0}, table)
+        self.assertEqual([s for s in table["sites"] if s.get("rule") == "R4"], [])
+        self.assertEqual(doc["gc_ladder"]["l2"], 0, doc["gc_ladder"])
+        self.assertEqual(sites.verify_gc_cross(table, doc), [])
+
+#: `loment_tools_test::test_every_criterion_is_registered` 要看见它们；
 #: `unittest` 的 loader 不经过 `TESTS`，所以两条路各留一份名字。
 TESTS = [(n, getattr(LNotaryTest, n)) for n in dir(LNotaryTest)
          if n.startswith("test_")]

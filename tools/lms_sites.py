@@ -56,6 +56,11 @@ _ALLOC_CALL = re.compile(r"call ptr @__loment_alloc\(i32 (.+)\)")
 _FREE_CALL = re.compile(r"call void @__loment_free\(ptr (%[-\w.$]+)\)")
 #: 自动档的"分配前回收"钩子（`docs/210` §2.4）—— 有它才是 gc_auto/gc_auto_alpha 的产物。
 _MAYBE_COLLECT = "@__loment_maybe_collect"
+#: 块纪元的 IR 证据（`docs/210` §2.3）：循环体首把 bump 前沿存进一个 SSA 值，
+#: 体尾把同一个值写回 `@__loment_off`。**这一对就是"把前沿退回体首"** ——
+#: 不用读懂循环结构，只认这两个形状；`lomentc._l2_ok` 判的是"能不能回退"，
+#: 这里读的是"编译器回退了没有"，同一条决定的两个读数（`docs/385` §3）。
+_FRONTIER = "@__loment_off"
 
 
 def canonical_bytes(obj: object) -> bytes:
@@ -275,12 +280,14 @@ def _dyn_gep_rule(blk, idx: int, ty: str, base: str | None, vals: list[object],
 
 
 def _heap_facts(fn, loads: dict[str, str]):
-    """堆侧的事实（`docs/380`）：一次 `__loment_alloc` 记一个分配点，
+    """堆侧的事实（`docs/380` / `docs/385`）：一次 `__loment_alloc` 记一个分配点，
     槽位链（`store ptr` / `load ptr`）把站点与 `__loment_free` 都绑回它。
 
     返回 `(allocs, freed, const_slot, ptr_root)`：
 
-    * `allocs[dest] = {"size": 尺寸表达式, "at": (块, 序号), "hook": 紧前是 maybe_collect}`
+    * `allocs[dest] = {"size", "at": (块, 序号), "ord": (块序, 序号), "hook",
+      "tier": None|"L2", "rollback": (块序, 序号)}` —— `tier == "L2"` 表示这一处
+      分配落在**块纪元**里（体首存前沿、体尾写回的那一对之间）
     * `freed[dest] = (块序, 块, 序号)` —— 该分配在用户函数内被 `__loment_free` 释放的位置
     * `const_slot[slot] = 常量` —— 尺寸经槽位链解常数用
     * `ptr_root[name] = 分配点` —— 站点/GEP 的基名（槽加载结果或槽名）到分配点
@@ -289,9 +296,22 @@ def _heap_facts(fn, loads: dict[str, str]):
     slot_of: dict[str, str | None] = {}
     const_slot: dict[str, int] = {}
     freed: dict[str, tuple[int, str, int]] = {}
+    saves: dict[str, tuple[int, int]] = {}
+    epochs: list[tuple[tuple[int, int], tuple[int, int]]] = []
     for blk_ord, blk in enumerate(fn.blocks):
         for idx, ins in enumerate(blk.instrs):
             t = ins.text
+            # 前沿回退的一对（`docs/210` §2.3）：必须先于通用 `store` 分支认，
+            # 否则 `store i32 %t12, ptr @__loment_off` 会被当成普通写 int 槽。
+            if ins.dest and t.endswith(f"load i32, ptr {_FRONTIER}"):
+                saves[ins.dest] = (blk_ord, idx)
+                continue
+            if (t.startswith("store i32 ") and t.endswith(f", ptr {_FRONTIER}")):
+                val = t[len("store i32 "):-len(f", ptr {_FRONTIER}")].strip()
+                start = saves.pop(val, None)
+                if start is not None:
+                    epochs.append((start, (blk_ord, idx)))
+                continue
             if t.startswith("store ") and not ins.dest:
                 ty, j = lomelf.parse_type(t[len("store "):])
                 parts = lomelf.split_top(t[len("store ") + j:].lstrip(", ").strip())
@@ -312,7 +332,9 @@ def _heap_facts(fn, loads: dict[str, str]):
             if m and ins.dest:
                 hook = idx > 0 and _MAYBE_COLLECT in blk.instrs[idx - 1].text
                 allocs[ins.dest] = {"size": m.group(1),
-                                    "at": (blk.label, idx), "hook": hook}
+                                    "at": (blk.label, idx),
+                                    "ord": (blk_ord, idx),
+                                    "hook": hook, "tier": None, "rollback": None}
                 continue
             m = _FREE_CALL.search(t)
             if m:
@@ -321,6 +343,14 @@ def _heap_facts(fn, loads: dict[str, str]):
                     d = slot_of.get(slot)
                     if d is not None and d in allocs:
                         freed[d] = (blk_ord, blk.label, idx)
+    # 落在某一对"存前沿 / 写回前沿"之间的分配 ⇒ 块纪元（`docs/210` §2.3）。
+    # 嵌套纪元的区间天然包含内层，取**最先**命中的那一对就够（层只有一个）。
+    for info in allocs.values():
+        for start, end in epochs:
+            if start < info["ord"] < end:
+                info["tier"] = "L2"
+                info["rollback"] = end
+                break
     ptr_root: dict[str, str] = {}
     for dest, name in loads.items():
         d = slot_of.get(name)
@@ -349,6 +379,7 @@ def census(ir_text: str) -> dict:
     gc_alpha = _MAYBE_COLLECT in ir_text
     sites: list[dict] = []
     l1_allocs = 0
+    l2_allocs = 0
     for fn in funcs:
         if fn.name.startswith(INTERNAL):
             continue
@@ -364,7 +395,8 @@ def census(ir_text: str) -> dict:
             if sz is not None:
                 sizes[d] = sz
         l1_allocs += sum(1 for d, info in allocs.items()
-                         if d in freed and info["hook"])
+                         if info["tier"] != "L2" and d in freed and info["hook"])
+        l2_allocs += sum(1 for info in allocs.values() if info["tier"] == "L2")
         for blk_ord, blk in enumerate(fn.blocks):
             for idx, ins in enumerate(blk.instrs):
                 text = ins.text
@@ -412,8 +444,11 @@ def census(ir_text: str) -> dict:
                             width = lomelf.size_of(ty)
                             if root in sizes and off + width <= sizes[root]:
                                 proven_rule = "R1"
-                # 堆根：界证只是半张证明 —— 活那半由 R4 补上（`docs/380`）。
-                # 分到堆上的站点，只有 L1（有钩子、被 free、没跨过 free）才算 proven。
+                # 堆根：界证只是半张证明 —— 活那半由 R4 补上（`docs/380` / `docs/385`）。
+                # 分到堆上的站点，两档各有各的账：
+                #   * L2（块纪元，`docs/210` §2.3）—— 分配在"存前沿 / 写回前沿"之间，
+                #     访问也必须落在同一对之间；出体就没人还它，不标 R4。
+                #   * L1（定活）—— 有钩子、被 `__loment_free` 释放、访问在 free 之前。
                 gc_blk = None
                 if proven_rule is not None and ptr_text is not None:
                     pname = _ptr_name(ptr_text)
@@ -423,18 +458,31 @@ def census(ir_text: str) -> dict:
                             root = offsets[rname][0]
                             if root in allocs:
                                 proven_rule = None
-                                fr = freed.get(root)
-                                if (fr is not None and allocs[root]["hook"]
-                                        and (blk_ord < fr[0]
-                                             or (blk_ord == fr[0] and idx < fr[2]))):
+                                info = allocs[root]
+                                here = (blk_ord, idx)
+                                if (info["tier"] == "L2"
+                                        and info["ord"] < here < info["rollback"]):
                                     proven_rule = "R4"
                                     gc_blk = {
-                                        "tier": "L1",
+                                        "tier": "L2",
                                         "free": False,
                                         "alloc_at": {"fn": fn.name,
-                                                     "blk": allocs[root]["at"][0],
-                                                     "idx": allocs[root]["at"][1]},
+                                                     "blk": info["at"][0],
+                                                     "idx": info["at"][1]},
                                     }
+                                else:
+                                    fr = freed.get(root)
+                                    if (fr is not None and info["hook"]
+                                            and (blk_ord < fr[0]
+                                                 or (blk_ord == fr[0] and idx < fr[2]))):
+                                        proven_rule = "R4"
+                                        gc_blk = {
+                                            "tier": "L1",
+                                            "free": False,
+                                            "alloc_at": {"fn": fn.name,
+                                                         "blk": info["at"][0],
+                                                         "idx": info["at"][1]},
+                                        }
                 bad = checked_map.get((blk.label, idx))
                 edge = kind = None
                 if bad is not None:
@@ -467,7 +515,7 @@ def census(ir_text: str) -> dict:
         },
     }
     if gc_alpha:
-        body["gc_sites"] = {"l1": l1_allocs}
+        body["gc_sites"] = {"l1": l1_allocs, "l2": l2_allocs}
     body["seal"] = sha256_hex(canonical_bytes(body))
     return body
 

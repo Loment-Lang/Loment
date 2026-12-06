@@ -340,12 +340,14 @@ class Machine:
     """`hw_cap` 能力路径抽象机：槽表 + 路径句柄 + 标签格 + 虚拟系统调用 + 事件流。"""
 
     def __init__(self, journal=None, out=None, argv: list[str] | None = None,
-                 step_cap: int = DEFAULT_STEP_CAP) -> None:
+                 step_cap: int = DEFAULT_STEP_CAP,
+                 no_holding: bool | str = False) -> None:
         self.slots: list[Slot | None] = []
         self.journal = journal
         self.out = out
         self.argv = list(argv) if argv is not None else ["<ir>"]
         self.step_cap = int(step_cap)
+        self.no_holding = no_holding
         self.site = ("?", "?", 0)
         self.executed = 0
         self.vfds: dict[int, list] = {}
@@ -356,6 +358,14 @@ class Machine:
     def _record_event(self, site, body: str) -> None:
         if self.journal is not None:
             self.journal.event(site, body)
+
+    def _record_branch(self, taken: bool) -> None:
+        if self.journal is not None and hasattr(self.journal, "branch"):
+            self.journal.branch(bool(taken))
+
+    def _record_switch(self, choice_idx: int) -> None:
+        if self.journal is not None and hasattr(self.journal, "switch_taken"):
+            self.journal.switch_taken(int(choice_idx))
 
     def _record_fault(self, kind: int, site) -> None:
         if self.journal is not None:
@@ -491,6 +501,14 @@ class Machine:
             if value is None:
                 slot.cells.pop(path, None)
             else:
+                if self.no_holding and isinstance(value, Handle):
+                    # ¬H（docs/386 猜想 OL）：禁止将能力句柄写入体中（InBody 违例 ⇒ F04）。
+                    # no_holding="strict" 连词法 ptr 槽也禁；no_holding=True 仅允许
+                    # 单个局部词法槽（8 字节顶层 alloca），禁止写入堆体/全局体/结构体字段/数组槽。
+                    if self.no_holding == "strict" or (
+                        slot.kind != "alloca" or path != () or slot.size != 8
+                    ):
+                        raise HwFault(F04, self.site)
                 slot.cells[path] = value
             return
         v = _mask(_scalar(value, self.site), ty)
@@ -1225,7 +1243,9 @@ def _exec_fn(m: Machine, funcs: dict[str, dict], globals_map: dict[str, Handle],
                     cond = _typed_operand(cond_s, vals, globals_map, m.site)
                     if isinstance(cond, Handle):
                         raise HwFault(F05, m.site)
-                    jumped = labels[0] if _scalar(cond, m.site) else labels[-1]
+                    taken = bool(_scalar(cond, m.site))
+                    m._record_branch(taken)
+                    jumped = labels[0] if taken else labels[-1]
                     break
 
                 if op == "switch":
@@ -1235,10 +1255,13 @@ def _exec_fn(m: Machine, funcs: dict[str, dict], globals_map: dict[str, Handle],
                     sty, sval_s, default_lbl, cases_s = ms.groups()
                     sv = _scalar(_eval_val(sty, sval_s, vals, globals_map, m.site), m.site)
                     jumped = default_lbl
-                    for cty, cval_s, clbl in _CASE_RE.findall(cases_s):
+                    sw_choice = 0
+                    for cidx, (cty, cval_s, clbl) in enumerate(_CASE_RE.findall(cases_s), start=1):
                         if _mask(sv, cty) == _mask(int(cval_s), cty):
                             jumped = clbl
+                            sw_choice = cidx
                             break
+                    m._record_switch(sw_choice)
                     break
 
                 if op == "ret":
@@ -1277,18 +1300,22 @@ def _build_argv_handles(m: Machine, argv: list[str]) -> tuple[Handle, int]:
 
 def run_ir(text: str, out=None, argv: list[str] | None = None,
            journal=None, step_cap: int = DEFAULT_STEP_CAP,
-           machine: Machine | None = None) -> int:
+           machine: Machine | None = None,
+           no_holding: bool | str = False) -> int:
     """跑完 → 退出码（0..255 / 100+kind / 132）。事件走 `journal`（鸭子类型）。"""
     globals_, funcs, externs = parse_module(text)
     if "_start" in funcs:
         entry_kind, entry_fn = "_start", funcs["_start"]
     elif "command_main" in funcs:
         entry_kind, entry_fn = "command_main", funcs["command_main"]
+    elif "main" in funcs:
+        entry_kind, entry_fn = "main", funcs["main"]
     else:
         raise ValueError("没有 `_start`")
 
     m = machine if machine is not None else Machine(
-        journal=journal, out=out, argv=argv, step_cap=step_cap
+        journal=journal, out=out, argv=argv, step_cap=step_cap,
+        no_holding=no_holding,
     )
     if machine is not None:
         if journal is not None:
@@ -1309,6 +1336,9 @@ def run_ir(text: str, out=None, argv: list[str] | None = None,
         if entry_kind == "_start":
             _exec_fn(m, funcs, globals_map, externs, entry_fn, [], 0)
             return 0
+        if entry_kind == "main":
+            rc = _exec_fn(m, funcs, globals_map, externs, entry_fn, [], 0)
+            return _scalar(rc, m.site) & 0xFF
         argv_h, argc = _build_argv_handles(m, m.argv)
         rc = _exec_fn(m, funcs, globals_map, externs, entry_fn, [argv_h, argc], 0)
         return _scalar(rc, m.site) & 0xFF

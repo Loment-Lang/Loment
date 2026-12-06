@@ -169,7 +169,7 @@ REPOS: dict[str, dict] = {
             # 名字不以 `lom` 开头，闭包判据在 CI 上点了名（2026-11-21）。
             # `lms_sites` 是 `lnotary_test` 用**子进程**调的那把尺（不是 import），
             # 闭包判据看不见它 —— 少了它发布树里那几条判据会在运行时缺文件。
-            "tools/lnotary_test.py", "tools/notaryctf_test.py", "tools/trust_kernel.py", "tools/lms_bridge_test.py", "tools/lms_sites.py",
+            "tools/lnotary_test.py", "tools/notaryctf_test.py", "tools/trust_kernel.py", "tools/trust_kernel_l0_alt.py", "tools/trust_quorum.py", "tools/trust_demo_compiler.py", "tools/pangu_genesis.py", "tools/pangu_genesis_test.py", "tools/lms_bridge_test.py", "tools/lms_sites.py", "tools/ol_probe_test.py",
             # `pass_ratio` 棘轮的度量与基线导出（`docs/262` §5.16 / #1065）——
             # `lspe_test` import 它，闭包判据会点名。
             "tools/lspe_ratchet.py",
@@ -215,7 +215,7 @@ REPOS: dict[str, dict] = {
             "tools/lvm_stability_test.py",
             "tools/lvm_a0_test.py",
             "tools/lvm_cap_test.py",
-            "tools/lvm_seal.py", "tools/lvm_cp_test.py", "tools/lvm_seal_test.py", "tools/lvm_dismemory_test.py", "tools/lvm_receipt.py", "tools/lvm_receipt_test.py", "tools/lvm_hw.py", "tools/lvm_hw_test.py", "tools/loment_segv.py", "tools/loment_segv_test.py",
+            "tools/lvm_seal.py", "tools/lvm_cp_test.py", "tools/lvm_seal_test.py", "tools/lvm_dismemory_test.py", "tools/lvm_receipt.py", "tools/lvm_receipt_test.py", "tools/lvm_hw.py", "tools/lvm_hw_test.py", "tools/zcr_shape.py", "tools/nrc_verify.py", "tools/zcr_test.py", "tools/epistemic_substrate.py", "tools/epistemic_substrate_test.py", "tools/pangu_hw.py", "tools/pangu_rtl.py", "tools/pangu_walls.py", "tools/pangu_hw_test.py", "tools/loment_segv.py", "tools/loment_segv_test.py",
             "tools/lvm_perf_test.py",
             # **L0 契约的对照物**（见文件顶部 `COUNTERPARTS` 的说明）。整目录收不得：
             # `kernel/` 其余是 FujoOS 内核（几 MB 的 Rust），`sdk/` 其余是 ISO/字库/驱动。

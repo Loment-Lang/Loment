@@ -1,0 +1,366 @@
+// lomreceipt.lomt — LVM 运行收据 v2（`LRC\x02`）的**原生 Loment 零 Python 哈希链验证器**（`docs/384` §8）
+//
+// 为什么要有它：`docs/384` §8 指出此前收据校验仅在 Python 侧存在（`tools/lvm_receipt.py`），
+// 原生工具面还没有用 Loment 自己重算 `sha256(head + "\n" + canonical(event))` 的实现。
+// 本程序只依赖标准核 `mem` 与 `sha256`（5 个系统调用：openat/read/close/write/brk/exit），
+// 可经 `lomentc` 编成 IR 在 LVM / `hw_cap` 或原生 ELF 上运行，逐行重算完整哈希链并核对
+// 末尾 `seal.head` 与 `seal.count`。
+//
+// 用法: lomreceipt <receipt.rct>
+// 退出码: 0 = ok / 1 = 拒绝（魔数错、链断、缺封印、计数或链头不符） / 2 = 用法或读文件失败。
+
+module lomreceipt
+choose runtime
+
+use mem
+use sha256
+
+// 单块 brk 内存布局（无全局可变状态）
+const OFF_ARGV: u32 = 0;         // 65536 B: /proc/self/cmdline
+const OFF_FILE: u32 = 65536;     // 262144 B: 收据原文
+const OFF_CLEAN: u32 = 327680;   // 8192 B: 剥去 "h":"..." 后的规范事件行
+const OFF_SHA: u32 = 335872;     // 1024 B: sha256 状态
+const OFF_DIG: u32 = 336896;     // 32 B: 二进制摘要
+const OFF_HEAD: u32 = 336928;    // 64 B: 当前链头（64 位小写 hex）
+const OFF_GOT: u32 = 336992;     // 64 B: 行内宣称的 hex
+const OFF_NEXT: u32 = 337056;    // 64 B: 新算出的链头 hex
+const OFF_NL: u32 = 337120;      // 16 B: 换行字节与小缓冲
+const TOTAL_MEM: u64 = 344064;
+const SZ_ARGV: u32 = 65536;
+const SZ_FILE: u32 = 262144;
+
+fn die(code: u64) -> u32 {
+    syscall4(60, code, 0, 0);
+    return 0;
+}
+
+fn sys_alloc(n: u64) -> u64 {
+    let cur: i64 = syscall4(12, 0, 0, 0);
+    if cur <= 0 {
+        return 0;
+    }
+    let got: i64 = syscall4(12, (cur as u64) + n, 0, 0);
+    if got < 0 {
+        return 0;
+    }
+    return cur as u64;
+}
+
+fn wstr(fd: u64, s: str) -> u64 {
+    let total: u64 = str_len(s) as u64;
+    let base: u64 = str_ptr(s) as u64;
+    let sent: u64 = 0;
+    while sent < total {
+        let wrote: i64 = syscall4(1, fd, base + sent, total - sent);
+        if wrote <= 0 {
+            break;
+        }
+        sent = sent + (wrote as u64);
+    }
+    return sent;
+}
+
+fn read_all(fd: u64, buf: ptr, limit: u64) -> u64 {
+    let off: u64 = 0;
+    while off < limit {
+        let n: i64 = syscall4(0, fd, (buf as u64) + off, limit - off);
+        if n <= 0 {
+            return off;
+        }
+        off = off + (n as u64);
+    }
+    return off;
+}
+
+fn match_lit(buf: ptr, pos: u32, end: u32, s: str) -> bool {
+    let sl: u32 = str_len(s);
+    if pos + sl > end {
+        return false;
+    }
+    let i: u32 = 0;
+    while i < sl {
+        if load8(buf, pos + i) != (str_byte(s, i) as u32) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn find_lit(buf: ptr, start: u32, end: u32, s: str) -> i64 {
+    let sl: u32 = str_len(s);
+    if sl == 0 || start + sl > end {
+        return -1;
+    }
+    let i: u32 = start;
+    let lim: u32 = end - sl + 1;
+    while i < lim {
+        if match_lit(buf, i, end, s) {
+            return i as i64;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn is_hex(ch: u32) -> bool {
+    if ch >= 48 && ch <= 57 {
+        return true;
+    }
+    if ch >= 97 && ch <= 102 {
+        return true;
+    }
+    return false;
+}
+
+fn parse_uint(buf: ptr, start: u32, end: u32) -> i64 {
+    if start >= end {
+        return -1;
+    }
+    let i: u32 = start;
+    let val: u64 = 0;
+    let digits: u32 = 0;
+    while i < end {
+        let ch: u32 = load8(buf, i);
+        if ch < 48 || ch > 57 {
+            break;
+        }
+        val = val * 10 + ((ch - 48) as u64);
+        digits = digits + 1;
+        i = i + 1;
+    }
+    if digits == 0 {
+        return -1;
+    }
+    return val as i64;
+}
+
+fn compute_genesis(mem: ptr) {
+    let sha: ptr = ptr_add(mem, OFF_SHA);
+    let dig: ptr = ptr_add(mem, OFF_DIG);
+    let head: ptr = ptr_add(mem, OFF_HEAD);
+    let tag: str = "loment/receipt/1";
+    sha_init(sha);
+    sha_update(sha, str_ptr(tag), str_len(tag));
+    sha_final(sha, dig);
+    hex_dig(dig, head);
+}
+
+fn step_chain(mem: ptr, clean: ptr, clean_len: u32) {
+    let sha: ptr = ptr_add(mem, OFF_SHA);
+    let dig: ptr = ptr_add(mem, OFF_DIG);
+    let head: ptr = ptr_add(mem, OFF_HEAD);
+    let nl: ptr = ptr_add(mem, OFF_NL);
+    let nxt: ptr = ptr_add(mem, OFF_NEXT);
+    store8(nl, 0, 10 as u8);
+    sha_init(sha);
+    sha_update(sha, head, 64);
+    sha_update(sha, nl, 1);
+    sha_update(sha, clean, clean_len);
+    sha_final(sha, dig);
+    hex_dig(dig, nxt);
+}
+
+// 从一条规范 v2 事件行里提取 `"h":"<64hex>"` 并剥离出规范事件 JSON。
+// 返回剥离后的长度；格式非法返回 -1。
+fn strip_h_field(buf: ptr, ls: u32, le: u32, clean: ptr, got_h: ptr) -> i64 {
+    let pat: str = "\"h\":\"";
+    let p: i64 = find_lit(buf, ls, le, pat);
+    if p < 0 {
+        return -1;
+    }
+    let hpos: u32 = p as u32;
+    let vstart: u32 = hpos + 5;
+    if vstart + 65 > le {
+        return -1;
+    }
+    let hex_len: u32 = 64;
+    let i: u32 = 0;
+    while i < hex_len {
+        let ch: u32 = load8(buf, vstart + i);
+        if !is_hex(ch) {
+            return -1;
+        }
+        store8(got_h, i, ch as u8);
+        i = i + 1;
+    }
+    if load8(buf, vstart + 64) != 34 {
+        return -1;
+    }
+    let vend: u32 = vstart + 65;
+    // 判断删逗号的方向：若紧后是 ',' 则删 hpos..vend+1；否则若紧前是 ',' 则删 hpos-1..vend。
+    let cut_s: u32 = hpos;
+    let cut_e: u32 = vend;
+    if cut_e < le && load8(buf, cut_e) == 44 {
+        cut_e = cut_e + 1;
+    } else if cut_s > ls && load8(buf, cut_s - 1) == 44 {
+        cut_s = cut_s - 1;
+    }
+    let pre_n: u32 = cut_s - ls;
+    let suf_n: u32 = le - cut_e;
+    if pre_n + suf_n >= 8192 {
+        wstr(2, "lomreceipt: event line exceeds 8192B buffer\n");
+        return -1;
+    }
+    mem_copy(clean, ptr_add(buf, ls), pre_n);
+    mem_copy(ptr_add(clean, pre_n), ptr_add(buf, cut_e), suf_n);
+    return (pre_n + suf_n) as i64;
+}
+
+fn verify_stream_buf(mem: ptr, buf: ptr, flen: u32) -> u32 {
+    // 1) 魔数必须是 LRC\x02
+    if flen < 6 {
+        return 1;
+    }
+    if load8(buf, 0) != 76 || load8(buf, 1) != 82 || load8(buf, 2) != 67 || load8(buf, 3) != 2 {
+        return 1;
+    }
+    // 2) 跳过第 0 行（header JSON）
+    let pos: u32 = 4;
+    while pos < flen && load8(buf, pos) != 10 {
+        pos = pos + 1;
+    }
+    if pos >= flen {
+        return 1;
+    }
+    pos = pos + 1;
+
+    compute_genesis(mem);
+    let clean: ptr = ptr_add(mem, OFF_CLEAN);
+    let head: ptr = ptr_add(mem, OFF_HEAD);
+    let got_h: ptr = ptr_add(mem, OFF_GOT);
+    let nxt: ptr = ptr_add(mem, OFF_NEXT);
+    let count: u32 = 0;
+    let sealed: u32 = 0;
+
+    while pos < flen {
+        let ls: u32 = pos;
+        while pos < flen && load8(buf, pos) != 10 {
+            pos = pos + 1;
+        }
+        let le: u32 = pos;
+        if pos < flen {
+            pos = pos + 1;
+        }
+        if le > ls && load8(buf, le - 1) == 13 {
+            le = le - 1;
+        }
+        if le == ls {
+            continue;
+        }
+        // 检查是否为封印行 {"seal":{...}}
+        let sp: i64 = find_lit(buf, ls, le, "\"seal\":{");
+        if sp >= 0 {
+            let cp: i64 = find_lit(buf, ls, le, "\"count\":");
+            let hp: i64 = find_lit(buf, ls, le, "\"head\":\"");
+            if cp < 0 || hp < 0 {
+                return 1;
+            }
+            let sc: i64 = parse_uint(buf, (cp as u32) + 8, le);
+            if sc != (count as i64) {
+                return 1;
+            }
+            let hv: u32 = (hp as u32) + 8;
+            if hv + 64 > le {
+                return 1;
+            }
+            if !mem_eq(head, ptr_add(buf, hv), 64) {
+                return 1;
+            }
+            sealed = 1;
+            break;
+        }
+        // 事件行：剥离 "h"、重算链头并逐字节比对
+        let clen: i64 = strip_h_field(buf, ls, le, clean, got_h);
+        if clen <= 0 {
+            return 1;
+        }
+        step_chain(mem, clean, clen as u32);
+        if !mem_eq(nxt, got_h, 64) {
+            return 1;
+        }
+        mem_copy(head, nxt, 64);
+        count = count + 1;
+    }
+
+    if sealed == 0 || count == 0 {
+        return 1;
+    }
+    return 0;
+}
+
+fn find_arg_n(argv_buf: ptr, alen: u32, want: u32) -> i64 {
+    let i: u32 = 0;
+    let idx: u32 = 0;
+    while i < alen {
+        if idx == want {
+            return i as i64;
+        }
+        while i < alen && load8(argv_buf, i) != 0 {
+            i = i + 1;
+        }
+        i = i + 1;
+        idx = idx + 1;
+    }
+    return -1;
+}
+
+fn cstr_len(buf: ptr, start: u32, limit: u32) -> u32 {
+    let i: u32 = start;
+    while i < limit && load8(buf, i) != 0 {
+        i = i + 1;
+    }
+    return i - start;
+}
+
+fn _start() {
+    let base: u64 = sys_alloc(TOTAL_MEM);
+    if base == 0 {
+        wstr(2, "lomreceipt: oom\n");
+        die(2);
+    }
+    let mem: ptr = base as ptr;
+    let argv_buf: ptr = ptr_add(mem, OFF_ARGV);
+    let cmd_path: str = "/proc/self/cmdline";
+    let cfd: i64 = syscall4(257, (0 as u64) - 100, str_ptr(cmd_path) as u64, 0);
+    if cfd < 0 {
+        wstr(2, "lomreceipt: cannot read cmdline\n");
+        die(2);
+    }
+    let alen: u64 = read_all(cfd as u64, argv_buf, SZ_ARGV as u64);
+    syscall4(3, cfd as u64, 0, 0);
+    let a1: i64 = find_arg_n(argv_buf, alen as u32, 1);
+    if a1 < 0 {
+        wstr(2, "usage: lomreceipt <receipt.rct> | --inline <raw>\n");
+        die(2);
+    }
+    let fbuf: ptr = ptr_add(mem, OFF_FILE);
+    let flen: u64 = 0;
+    if match_lit(argv_buf, a1 as u32, alen as u32, "--inline") {
+        let a2: i64 = find_arg_n(argv_buf, alen as u32, 2);
+        if a2 < 0 {
+            wstr(2, "lomreceipt: --inline missing payload\n");
+            die(2);
+        }
+        let n2: u32 = cstr_len(argv_buf, a2 as u32, alen as u32);
+        mem_copy(fbuf, ptr_add(argv_buf, a2 as u32), n2);
+        flen = n2 as u64;
+    } else {
+        let path_p: ptr = ptr_add(argv_buf, a1 as u32);
+        let fd: i64 = syscall4(257, (0 as u64) - 100, path_p as u64, 0);
+        if fd < 0 {
+            wstr(2, "lomreceipt: cannot open file\n");
+            die(2);
+        }
+        flen = read_all(fd as u64, fbuf, SZ_FILE as u64);
+        syscall4(3, fd as u64, 0, 0);
+    }
+
+    let rc: u32 = verify_stream_buf(mem, fbuf, flen as u32);
+    if rc == 0 {
+        wstr(1, "ok\n");
+        die(0);
+    }
+    wstr(1, "err\n");
+    die(1);
+}

@@ -280,22 +280,25 @@ def _dyn_gep_rule(blk, idx: int, ty: str, base: str | None, vals: list[object],
 
 
 def _heap_facts(fn, loads: dict[str, str]):
-    """堆侧的事实（`docs/380` / `docs/385`）：一次 `__loment_alloc` 记一个分配点，
-    槽位链（`store ptr` / `load ptr`）把站点与 `__loment_free` 都绑回它。
+    """堆侧的事实（`docs/380` / `docs/385` / `docs/386` §3.4）：一次 `__loment_alloc`
+    记一个分配点，槽位链（`store ptr` / `load ptr`）把站点与 `__loment_free` 都绑回它。
 
-    返回 `(allocs, freed, const_slot, ptr_root)`：
+    返回 `(allocs, freed, const_slot, ptr_root, free_sites)`：
 
     * `allocs[dest] = {"size", "at": (块, 序号), "ord": (块序, 序号), "hook",
       "tier": None|"L2", "rollback": (块序, 序号)}` —— `tier == "L2"` 表示这一处
       分配落在**块纪元**里（体首存前沿、体尾写回的那一对之间）
-    * `freed[dest] = (块序, 块, 序号)` —— 该分配在用户函数内被 `__loment_free` 释放的位置
+    * `freed[dest] = (块序, 块, 序号)` —— 仅当该分配在用户函数内有**唯一**
+      `__loment_free` 释放点时登记（多释放点不冒充单点 L1）
+    * `free_sites[dest] = [(块序, 块, 序号), ...]` —— 全部释放点列表，供 `block_ladder`
+      识别 `"multi"`（`docs/386` §3.4）
     * `const_slot[slot] = 常量` —— 尺寸经槽位链解常数用
     * `ptr_root[name] = 分配点` —— 站点/GEP 的基名（槽加载结果或槽名）到分配点
     """
     allocs: dict[str, dict] = {}
     slot_of: dict[str, str | None] = {}
     const_slot: dict[str, int] = {}
-    freed: dict[str, tuple[int, str, int]] = {}
+    free_sites: dict[str, list[tuple[int, str, int]]] = {}
     saves: dict[str, tuple[int, int]] = {}
     epochs: list[tuple[tuple[int, int], tuple[int, int]]] = []
     for blk_ord, blk in enumerate(fn.blocks):
@@ -322,7 +325,11 @@ def _heap_facts(fn, loads: dict[str, str]):
                 if pname is None:
                     continue
                 if ty == "ptr":
-                    slot_of[pname] = _ptr_name(val)
+                    vname = _ptr_name(val)
+                    if vname is not None and vname in loads:
+                        src_slot = loads[vname]
+                        vname = slot_of.get(src_slot, vname)
+                    slot_of[pname] = vname
                 else:
                     v = _const_int(val)
                     if v is not None:
@@ -338,11 +345,16 @@ def _heap_facts(fn, loads: dict[str, str]):
                 continue
             m = _FREE_CALL.search(t)
             if m:
-                slot = loads.get(m.group(1))
-                if slot is not None:
-                    d = slot_of.get(slot)
-                    if d is not None and d in allocs:
-                        freed[d] = (blk_ord, blk.label, idx)
+                arg = m.group(1)
+                d = arg if arg in allocs else None
+                if d is None:
+                    slot = loads.get(arg)
+                    if slot is not None:
+                        cand = slot_of.get(slot)
+                        if cand is not None and cand in allocs:
+                            d = cand
+                if d is not None:
+                    free_sites.setdefault(d, []).append((blk_ord, blk.label, idx))
     # 落在某一对"存前沿 / 写回前沿"之间的分配 ⇒ 块纪元（`docs/210` §2.3）。
     # 嵌套纪元的区间天然包含内层，取**最先**命中的那一对就够（层只有一个）。
     for info in allocs.values():
@@ -351,13 +363,17 @@ def _heap_facts(fn, loads: dict[str, str]):
                 info["tier"] = "L2"
                 info["rollback"] = end
                 break
+    freed: dict[str, tuple[int, str, int]] = {}
+    for d, flist in free_sites.items():
+        if len(flist) == 1:
+            freed[d] = flist[0]
     ptr_root: dict[str, str] = {}
     for dest, name in loads.items():
         d = slot_of.get(name)
         if d is not None:
             ptr_root[dest] = d
             ptr_root[name] = d
-    return allocs, freed, const_slot, ptr_root
+    return allocs, freed, const_slot, ptr_root, free_sites
 
 
 def _size_of(expr: str | None, loads: dict[str, str],
@@ -374,10 +390,48 @@ def _size_of(expr: str | None, loads: dict[str, str],
     return _const_int(s)
 
 
-def census(ir_text: str) -> dict:
+def _build_block_ladder_for_fn(fn_name: str, allocs: dict[str, dict],
+                               free_sites: dict[str, list[tuple[int, str, int]]]) -> list[dict]:
+    """`docs/386` §3.4：把分配点展开成逐块一行的 `{alloc_site, rung, free_site}`。
+
+    多 free 点统一记 `"multi"`（不假装能收成一个值）；块纪元 L2 记 `free_site: None`；
+    未在函数内释放的非纪元堆块记 `rung: "L3", free_site: None`。
+    """
+    rows: list[dict] = []
+    ordered = sorted(allocs.items(), key=lambda kv: kv[1]["ord"])
+    for d, info in ordered:
+        alloc_site = f"{fn_name}:{info['at'][0]}#{info['at'][1]}"
+        flist = free_sites.get(d) or []
+        if info["tier"] == "L2":
+            rung, fsite = "L2", None
+        elif len(flist) == 1:
+            rung, fsite = "L1", f"{fn_name}:{flist[0][1]}#{flist[0][2]}"
+        elif len(flist) > 1:
+            rung, fsite = "L1", "multi"
+        else:
+            rung, fsite = "L3", None
+        rows.append({"alloc_site": alloc_site, "rung": rung, "free_site": fsite})
+    return rows
+
+
+def extract_block_ladder(ir_text: str) -> list[dict]:
+    """仅从 IR 单源算出 `docs/386` §3.4 的 `block_ladder`（不读源码、不跑程序）。"""
+    _globals, funcs, _externs = lomelf.parse_ll(ir_text)
+    rows: list[dict] = []
+    for fn in funcs:
+        if fn.name.startswith(INTERNAL):
+            continue
+        loads, _cmp, _brs, _preds = _facts(fn)
+        allocs, _freed, _cs, _pr, free_sites = _heap_facts(fn, loads)
+        rows.extend(_build_block_ladder_for_fn(fn.name, allocs, free_sites))
+    return rows
+
+
+def census(ir_text: str, *, include_block_ladder: bool = False) -> dict:
     _globals, funcs, _externs = lomelf.parse_ll(ir_text)
     gc_alpha = _MAYBE_COLLECT in ir_text
     sites: list[dict] = []
+    block_ladder: list[dict] = []
     l1_allocs = 0
     l2_allocs = 0
     for fn in funcs:
@@ -385,7 +439,9 @@ def census(ir_text: str) -> dict:
             continue
         checked_map = _checked_sites(fn)
         loads, cmp, brs, preds = _facts(fn)
-        allocs, freed, const_slot, ptr_root = _heap_facts(fn, loads)
+        allocs, freed, const_slot, ptr_root, free_sites = _heap_facts(fn, loads)
+        if include_block_ladder:
+            block_ladder.extend(_build_block_ladder_for_fn(fn.name, allocs, free_sites))
         sizes: dict[str, int] = {}
         offsets: dict[str, tuple[str, int]] = {}
         gep_rule: dict[str, str] = {}
@@ -516,6 +572,8 @@ def census(ir_text: str) -> dict:
     }
     if gc_alpha:
         body["gc_sites"] = {"l1": l1_allocs, "l2": l2_allocs}
+    if include_block_ladder:
+        body["block_ladder"] = block_ladder
     body["seal"] = sha256_hex(canonical_bytes(body))
     return body
 
@@ -524,13 +582,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("ir")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--block-ladder", action="store_true",
+                    help="附带 docs/386 §3.4 的逐块 block_ladder（alloc_site/rung/free_site）")
     a = ap.parse_args(argv)
     try:
         text = Path(a.ir).read_text(encoding="utf-8")
     except OSError as e:
         print(f"[ERR] 读不了：{e}", file=sys.stderr)
         return 2
-    table = census(text)
+    table = census(text, include_block_ladder=a.block_ladder)
     out = json.dumps(table, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if a.out:
         Path(a.out).write_text(out, encoding="utf-8")

@@ -245,9 +245,19 @@ STATIC_CHECKS = ("lomc_test", "lom_audit", "lomentc_test", "lspe_test", "potato_
                  # 运行收据（`docs/384`）：事件流折成哈希链，零 import 验证器 + 第三方重放。
                  # 改事件 / 改 fault 码 / 删事件 / 换产物 四种都红；关掉 journal 行为不变。
                  "lvm_receipt_test",
-                 # hw_cap 第二实现（`docs/384` S2）：句柄不是数、无地址代数，
-                 # 与 sw_cap 逐事件同答（孪生判据在 `lvm_twin_test`）。
+                 # hw_cap 第二实现（`docs/384` S2/S3）：句柄不是数、无地址代数，
+                 # 与 sw_cap / dismemory 逐事件同答（孪生判据在 `lvm_twin_test`）。
                  "lvm_hw_test",
+                 # ZCR 零插桩原生收据 S0/S1（`docs/388`）：静态形状检查 + 零 import TNT 控制流重建。
+                 "zcr_test",
+                 # 猜想 OL 单账二分（`docs/386`）：K1/K2/K3 探针 + block_ladder + ¬H 模式。
+                 "ol_probe_test",
+                 # 盘古 W3 编译期创世衰减（`docs/357`）+ race_free 审计 + L0 k=2 独立商团（`docs/381`）。
+                 "pangu_genesis_test",
+                 # 后硬件宣言四原语 Q1–Q4（`docs/390`）：效果闸门 / 最小证物熵 / 拓扑即权能 / 基质试镜。
+                 "epistemic_substrate_test",
+                 # PANGU-PH1 八子系统 + 可综合级 Verilog-2001 RTL 四重孪生 + 六堵墙 H1–H6 + 原生 lomreceipt（`docs/391`）。
+                 "pangu_hw_test",
                  # LVM 的性能护栏（`docs/226` §2.2）：绝对天花板 + 只判符号，外加"账上真有这张表"。
                  # ⚠ 挂在独占那一片之外：它跑 T0 的重的那份（~7s），但**不写仓库共享位置**。
                  "lvm_perf_test",
@@ -572,6 +582,12 @@ SHARD_COST = {
     "lvm_receipt_test": 15.0,
     # 2026-12-01（`docs/384` S3）：14 条判据（含 10/10 ELF.CORPUS 86k 事件 + 8 种降级必红），本机实测 ~7.5s。
     "lvm_hw_test": 25.0,
+    # 2026-12-01（`docs/388` / `docs/386` / `docs/357` / `docs/390`）：全量盘古收口与后硬件原语判据，本机实测各 2–4s。
+    "zcr_test": 10.0,
+    "ol_probe_test": 8.0,
+    "pangu_genesis_test": 8.0,
+    "epistemic_substrate_test": 10.0,
+    "pangu_hw_test": 15.0,
     "lvm_mirror_t2_test": 60.0,
     "potato_cross": 0.0,
     "potato_test": 9.5,

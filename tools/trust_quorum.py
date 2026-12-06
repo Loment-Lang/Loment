@@ -70,6 +70,23 @@ def python_kernel() -> Kernel:
                   impl_sha256=want, rules_sha256=K.RULES_SHA256, runner=run)
 
 
+def alt_l0_kernel() -> Kernel:
+    """独立零共享代码的第二 L0+core 内核（`tools/trust_kernel_l0_alt.py`），使 L0 商团达成 k=2。"""
+    import trust_kernel_l0_alt as ALT  # noqa: PLC0415
+
+    path = Path(ALT.__file__)
+    want = _sha(path.read_bytes())
+
+    def run(artifact: bytes, derivation: dict, conclusion: dict | None):
+        if _sha(path.read_bytes()) != want:
+            return REJECT, "alt L0 kernel implementation changed after it was loaded"
+        ok, why = ALT.verify(artifact, derivation, conclusion)
+        return (ACCEPT if ok else REJECT), ("" if ok else why[0])
+
+    return Kernel(id="alt-l0-kernel", lang="python-alt", covers=frozenset({CORE, L0}),
+                  impl_sha256=want, rules_sha256=ALT.RULES_SHA256, runner=run)
+
+
 # ---------------------------------------------------------------- C 内核装载
 
 

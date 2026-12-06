@@ -37,7 +37,7 @@
 |---|---|
 | 依据 | `docs/360` §3.3：同一份字节码、同一份封印，跨代成立；`sw_cap` 是第一实现，`hw_cap` 是第二实现 |
 | 今天的实现状态 | **已落（软件第二实现，2026-12-01）**：`tools/lvm_hw.py`（1,379 行 / 53.6 KiB，纯标准库、零 import `lvm`/`lomelf`/`lomentc`/`lvm_receipt`/`lvm_seal`）落齐 S2/S3 完整能力路径机（GEP 路径派生查界、聚合逐叶、跨函数栈退休、堆 `alloc`/`free`、`brk`、虚拟系统调用、无地址代数与标签能力格）。`lvm_hw_test` 14/14（含 `ELF.CORPUS` 10/10 共 86,272 事件、11 份深度 4 形状/示例与 8 种常驻降级必红）、`lvm_receipt_test` 19/19（含 `dismemory <-> hw_cap` 双向跨基质重放与静态封印锚定）、`lvm_twin_test::test_hw_cap_matches_reference_event_by_event` 绿 |
-| 0.1.6 状态口径 | **已落（软件第二实现）/ 真硅公理仍保留**：四条验收全部有绿判据（独立实现 / 逐事件同答 / 8 种降级必红 / 无地址代数）。**不主张等于真 CHERI 硅片**：`lvm_seal` 里 `W6.cheri_silicon` 仍是本机降级假设 |
+| 0.1.6 状态口径 | **已落（软件第二实现）/ 后硬件原语 Q1–Q4 与 PANGU-PH1 八子系统+RTL 已落地 / 真硅公理仍保留**：四条验收全部有绿判据（独立实现 / 逐事件同答 / 8 种降级必红 / 无地址代数）。**不主张等于真 CHERI 硅片**：`lvm_seal` 里 `W6.cheri_silicon` 仍是本机降级假设；同时本轮已把盘古计划收口并推进至 `docs/390` 后硬件四原语与 `docs/391` PANGU-PH1 架构 + 可综合级 Verilog-2001 RTL + 零 Python 原生 `lomreceipt.lomt`（`zcr_test` 12/12、`ol_probe_test` 10/10、`pangu_genesis_test` 10/10、`epistemic_substrate_test` 12/12、`pangu_hw_test` 16/16） |
 | 落 = 什么 | ① `hw_cap` 与 `sw_cap` **不共享实现代码**；② 同一字节码在两边落**同一个事件**（逐事件同答，不是 rc + stdout 对拍）；③ 篡改降级必红；④ guest 可见状态无地址代数（沿用 `docs/373` / `docs/377` 的 dismemory 纪律） |
 | 历史记录（`20f7dc28`） | 该基线时为零行实现；经 PR #2167（S2 最小闭环）与 S3/S4（完整能力路径机 + 常驻降级判据 + 收据跨基质重放）收口 |
 

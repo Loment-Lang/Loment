@@ -1,7 +1,6 @@
 # 381 · 信任商团：推导、独立内核与 K-of-N 根
 
-> 状态: **R0–R5 已落地**（2026-11-22）。R4 的商团覆盖 core 档，L0 档仍是单内核；
-> `seed : Compiler` 的语义（种子真的实现编译器）仍是假设，不在已落地内。
+> 状态: **R0–R5 全部落地，且 L0 档商团已补齐 `k=2`**（2026-12-01：`tools/trust_kernel_l0_alt.py` 独立零 import 实现全部 13 条规则含 `PROV.l0`/`SAFE.l0_safe`/`R4`/`G4`/`block_ladder`/`REFINE`，由 `tools/trust_quorum.py::alt_l0_kernel()` 接入，`tools/pangu_genesis_test.py` 验绿真实 L0 `k=2` 接受与 `n=3, k=2` 挡叛徒；`c-kernel` 仍专注 `core` 档以保持既有覆盖边界判据；`seed : Compiler` 语义与跨组织作者独立轴仍诚实记为外部假设）。
 > 上游: `docs/358`（只信产物）· `docs/370`（LNotary）· `docs/344`（LSPE）·
 > `docs/349`（语义 oracle）· `docs/356`（Dissigsegv）· `docs/368`/`docs/369`（工具链代际）·
 > `docs/373`（Dismemory）· `docs/376`（可重演链 V0）· `standard/LLS.md`

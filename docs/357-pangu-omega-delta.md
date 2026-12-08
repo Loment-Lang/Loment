@@ -1,6 +1,6 @@
 # 357 · PANGU Ω 的真实增量：LMS 与 Loment 安全的三件产物
 
-> 状态: **研究稿**（2026-11-20），未实装
+> 状态: **W0–W3 及候选第四规律 `race_free` 静态审计均已落地**（2026-12-01：W0/W1/W2 在 LNotary / `lvm_seal`；W3 编译期静态创世衰减 G1/G3/G4 与 `race_free` 审计落在 `tools/pangu_genesis.py` + `tools/pangu_genesis_test.py` 10/10 绿；W4 运行期 L0 syscall 权限位涉及 `lom/*.lom` 跨线契约，保持独立冻结审批不混入本批；后续演进见 `docs/390` 后硬件宣言）
 > 基准: `origin/main` `a460b90e`（2026-11-20）；写作时的本检出落后 origin **1727 个提交**，
 > 所以本文的"今天"一律指 origin，不指本地树（`docs/253` §5.1 那条教训）
 > 上游: `docs/253`（LMS 七级）· `docs/262`（LSPE）· `docs/270`（LMS 落地记录）·

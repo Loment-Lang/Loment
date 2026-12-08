@@ -298,9 +298,10 @@ python tools/lvm_twin_test.py    -> 16/17 红：test_hw_cap_matches_reference_ev
 
 * **无 `lom/*.lom` 变更**：这一笔只动 `tools/`；L0 契约一个字节没动。
 * **CLI**：Python 工具面已有 `loment receipt emit / verify / replay / show`
-  （与 `loment lnotary …` 同一侧）。**原生 CLI**（`loment/tools/lomcli.lomt`）
-  还没有 receipt 子命令 —— 它没有 canonical JSON / sha256 的原生实现；
-  加它是一条 Loment 程序的活，排在 S3。
+  （与 `loment lnotary …` 同一侧）。**原生零 Python 验证器已于 2026-12-05 落成独立工具
+  `loment/tools/lomreceipt.lomt`**（只依赖 `mem` + `sha256`，支持文件与 `--inline` 两种入口，
+  已在 `pangu_hw_test::test_native_lomreceipt_zero_python_verifier_twin` 与 `lvm_receipt.py` 孪生对拍通过）；
+  `lomcli.lomt` 子命令集成仍按需排期。
 * **`loment run --receipt`** 仍未接：`run` 在原生 CLI 里（`lomcli.lomt`），
   在 Python 面由 `lvm_receipt.py emit` 代偿。要不要把 `--receipt` 接到 `run` 上，
   取决于原生 CLI 是否先有 sha256 —— 这一条写在 S3 的决定点里，不假装已经做了。

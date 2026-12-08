@@ -271,6 +271,9 @@ tools/lnotary_test.py
 tools/notaryctf_test.py
 tools/lms_sites.py
 tools/lms_bridge_test.py
+tools/ol_probe_test.py
+tools/pangu_genesis.py
+tools/pangu_genesis_test.py
 tools/loment_channel.py
 tools/loment_channel_test.py
 tools/loment_seed.py
@@ -312,6 +315,15 @@ tools/lvm_receipt.py
 tools/lvm_receipt_test.py
 tools/lvm_hw.py
 tools/lvm_hw_test.py
+tools/zcr_shape.py
+tools/nrc_verify.py
+tools/zcr_test.py
+tools/epistemic_substrate.py
+tools/epistemic_substrate_test.py
+tools/pangu_hw.py
+tools/pangu_rtl.py
+tools/pangu_walls.py
+tools/pangu_hw_test.py
 tools/loment_segv.py
 tools/loment_segv_test.py
 tools/lvm_perf_test.py
@@ -355,6 +367,7 @@ tools/loment_genesis_test.py
 tools/loment_trust.py
 tools/loment_trust_test.py
 tools/trust_kernel.py
+tools/trust_kernel_l0_alt.py
 tools/trust_kernel_c.c
 tools/trust_quorum.py
 tools/trust_demo_compiler.py

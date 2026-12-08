@@ -193,11 +193,76 @@ def verify_sites(table: object, ir_bytes: bytes | None = None) -> list[Error]:
                     _err(out, "LNT-SITES",
                          f"R4 站点点名的 {tier} 分配点有 {claimed} 个，"
                          f"gc_sites.{key} 只有 {gs.get(key)}")
+    bl = table.get("block_ladder")
+    if schema == SCHEMA_MIN and bl is not None:
+        _err(out, "LNT-SCHEMA",
+             f"站点表自称 schema {SCHEMA_MIN}，却带了 schema {SCHEMA_MAX} 的 block_ladder")
+    elif bl is not None:
+        _verify_block_ladder(bl, gs, out)
     body = {k: v for k, v in table.items() if k != "seal"}
     want_seal = sha256_hex(canonical_bytes(body))
     if table.get("seal") != want_seal:
         _err(out, "LNT-SEAL", f"seal 是 {table.get('seal')!r}，重算是 {want_seal!r}")
     return out
+
+
+_RUNGS = frozenset({"L1", "L2", "L3"})
+
+
+def _is_site_coord(s: object) -> bool:
+    if not isinstance(s, str) or ":" not in s or "#" not in s:
+        return False
+    fn_blk, idx_s = s.rsplit("#", 1)
+    return bool(fn_blk) and ":" in fn_blk and idx_s.isdigit()
+
+
+def _verify_block_ladder(bl: object, gs: object, out: list[Error]) -> None:
+    """`docs/386` §3.4 `block_ladder` 自洽核对（不读 IR，零工具链 import）。"""
+    if not isinstance(bl, list):
+        _err(out, "LNT-SITES", f"block_ladder 必须是数组，得到 {type(bl).__name__}")
+        return
+    seen_allocs: set[str] = set()
+    l1_single = 0
+    l2_cnt = 0
+    for row in bl:
+        if not isinstance(row, dict):
+            _err(out, "LNT-SITES", f"block_ladder 条目必须是对象，得到 {row!r}")
+            continue
+        alloc_site = row.get("alloc_site")
+        rung = row.get("rung")
+        free_site = row.get("free_site")
+        if not _is_site_coord(alloc_site):
+            _err(out, "LNT-SITES", f"block_ladder.alloc_site 非法: {alloc_site!r}")
+            continue
+        if alloc_site in seen_allocs:
+            _err(out, "LNT-SITES", f"block_ladder 重复分配点: {alloc_site}")
+        seen_allocs.add(alloc_site)
+        if rung not in _RUNGS:
+            _err(out, "LNT-SITES", f"block_ladder.{alloc_site}.rung 非法: {rung!r}")
+            continue
+        if rung == "L1":
+            if free_site != "multi" and not _is_site_coord(free_site):
+                _err(out, "LNT-SITES",
+                     f"block_ladder.{alloc_site} 是 L1，free_site 须为站点坐标或 'multi'，得 {free_site!r}")
+            elif free_site != "multi":
+                l1_single += 1
+        elif rung == "L2":
+            if free_site is not None:
+                _err(out, "LNT-SITES",
+                     f"block_ladder.{alloc_site} 是 L2 块纪元，free_site 应为 null，得 {free_site!r}")
+            else:
+                l2_cnt += 1
+        else:  # L3
+            if free_site is not None:
+                _err(out, "LNT-SITES",
+                     f"block_ladder.{alloc_site} 是 L3，free_site 应为 null，得 {free_site!r}")
+    if isinstance(gs, dict):
+        if "l2" in gs and isinstance(gs["l2"], int) and l2_cnt != gs["l2"]:
+            _err(out, "LNT-SITES",
+                 f"block_ladder 的 L2 行数 ({l2_cnt}) 与 gc_sites.l2 ({gs['l2']}) 不一致")
+        if "l1" in gs and isinstance(gs["l1"], int) and gs["l1"] > l1_single:
+            _err(out, "LNT-SITES",
+                 f"gc_sites.l1 ({gs['l1']}) 超过 block_ladder 的单点 L1 块数 ({l1_single})")
 
 
 def _pangu_on(doc: dict) -> bool:

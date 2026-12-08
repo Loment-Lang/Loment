@@ -211,7 +211,7 @@ GLOBS = [
     "tools/loment_lms_test.py",
     # 产物公证人（`docs/370`）：独立验证器 + 判据；LMS 站点普查与桥梁判据（`docs/363`）。
     # **两处清单插入同一位置** —— 次序就是发布清单的次序。
-    "tools/lnotary_test.py", "tools/notaryctf_test.py", "tools/lms_sites.py", "tools/lms_bridge_test.py",
+    "tools/lnotary_test.py", "tools/notaryctf_test.py", "tools/lms_sites.py", "tools/lms_bridge_test.py", "tools/ol_probe_test.py", "tools/pangu_genesis.py", "tools/pangu_genesis_test.py",
     # 渠道常量（`docs/231` §2.2）：参考实现侧那份恒为 dev；**自举侧那一份在
     # `loment/selfhost/checker.lomt` 里**（一个常量一行），打包期由 `loment_dist.py` 换掉。
     # **两处清单插入同一位置** —— 次序就是发布清单的次序。
@@ -237,7 +237,7 @@ GLOBS = [
     "tools/lvm_stability_test.py",
     "tools/lvm_a0_test.py",
     "tools/lvm_cap_test.py",
-    "tools/lvm_seal.py", "tools/lvm_cp_test.py", "tools/lvm_seal_test.py", "tools/lvm_dismemory_test.py", "tools/lvm_receipt.py", "tools/lvm_receipt_test.py", "tools/lvm_hw.py", "tools/lvm_hw_test.py", "tools/loment_segv.py", "tools/loment_segv_test.py",
+    "tools/lvm_seal.py", "tools/lvm_cp_test.py", "tools/lvm_seal_test.py", "tools/lvm_dismemory_test.py", "tools/lvm_receipt.py", "tools/lvm_receipt_test.py", "tools/lvm_hw.py", "tools/lvm_hw_test.py", "tools/zcr_shape.py", "tools/nrc_verify.py", "tools/zcr_test.py", "tools/epistemic_substrate.py", "tools/epistemic_substrate_test.py", "tools/pangu_hw.py", "tools/pangu_rtl.py", "tools/pangu_walls.py", "tools/pangu_hw_test.py", "tools/loment_segv.py", "tools/loment_segv_test.py",
     "tools/lvm_perf_test.py",
     # `lom/net.lom` 那条 L0 契约的判据 (docs/229): 四处对账 + 自证会红。
     # **位置与自举那份 `lomrel.lomt` 对齐**（两份清单的顺序就是它们的顺序）。
@@ -311,7 +311,7 @@ GLOBS = [
     "loment/build/win_shim.bin",
     "tools/loment_genesis.py", "tools/loment_genesis_test.py",
     "tools/loment_trust.py", "tools/loment_trust_test.py",
-    "tools/trust_kernel.py", "tools/trust_kernel_c.c", "tools/trust_quorum.py",
+    "tools/trust_kernel.py", "tools/trust_kernel_l0_alt.py", "tools/trust_kernel_c.c", "tools/trust_quorum.py",
     "tools/trust_demo_compiler.py", "tools/trust_kernel_test.py",
     "tools/loment_status_test.py", "tools/loment_rel_test.py",
     "tools/loment_pkg_test.py", "tools/loment_lomc_test.py", "loment/lib/*.lomt",

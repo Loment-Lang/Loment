@@ -1218,7 +1218,7 @@ def main(argv: list[str] | None = None) -> int:
     lcc.add_argument("--previous-sidecar", default=None, metavar="FILE",
                      help="上一轮的 .lspe 旁挂（判『过期假设』用）")
     lcc.set_defaults(fn=cmd_lspc_check)
-    for name in ("build", "pkg", "lsp", "lib", "slop"):
+    for name in ("build", "pkg", "lsp", "lib", "slop", "pangu"):
         s = sub.add_parser(name)
         s.add_argument("rest", nargs=argparse.REMAINDER)
         s.set_defaults(fn=None, delegate=name)
@@ -1236,6 +1236,9 @@ def main(argv: list[str] | None = None) -> int:
         if a.delegate == "lsp":
             import loment_lsp
             return loment_lsp.main(a.rest)
+        if a.delegate == "pangu":
+            import pangu_hw
+            return pangu_hw.main(a.rest)
         import loment_build
         return loment_build.main(a.rest)
     try:

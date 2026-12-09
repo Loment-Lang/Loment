@@ -1644,6 +1644,397 @@ fn cmd_sparse_mac(mem: ptr, abuf: ptr, alen: u32) -> u64 {
     return 0;
 }
 
+fn shift_q8_floor(v: i64) -> i64 {
+    if v >= 0 {
+        return ((v as u64) >> 8) as i64;
+    }
+    let mag: u64 = (0 - v) as u64;
+    let q: u64 = (mag + 255) >> 8;
+    return 0 - (q as i64);
+}
+
+fn isqrt_u64(n: u64) -> u64 {
+    if n == 0 { return 0; }
+    let x: u64 = n;
+    let y: u64 = (x + 1) >> 1;
+    while y < x {
+        x = y;
+        y = (x + n / x) >> 1;
+    }
+    return x;
+}
+
+fn matmul_rect_q16(a: ptr, b: ptr, out_raw: ptr, out_q: ptr, m: u32, k_dim: u32, n: u32) {
+    let i: u32 = 0;
+    while i < m {
+        let j: u32 = 0;
+        while j < n {
+            let acc: i64 = 0;
+            let t: u32 = 0;
+            while t < k_dim {
+                acc = acc + (ld64(a, (i * k_dim + t) * 8) as i64) * (ld64(b, (t * n + j) * 8) as i64);
+                t = t + 1;
+            }
+            st64(out_raw, (i * n + j) * 8, acc as u64);
+            st64(out_q, (i * n + j) * 8, shift_q16_floor(acc) as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+fn rmsnorm_native(src: ptr, dst: ptr, rows: u32, cols: u32) {
+    let i: u32 = 0;
+    while i < rows {
+        let ms: u64 = 0;
+        let j: u32 = 0;
+        while j < cols {
+            let sv: i64 = shift_q8_floor(ld64(src, (i * cols + j) * 8) as i64);
+            let sq: i64 = sv * sv;
+            ms = ms + (sq as u64);
+            j = j + 1;
+        }
+        let rms: u64 = isqrt_u64((ms / (cols as u64)) + 1);
+        if rms == 0 { rms = 1; }
+        let rms_i: i64 = rms as i64;
+        j = 0;
+        while j < cols {
+            let v: i64 = ld64(src, (i * cols + j) * 8) as i64;
+            let scaled: i64 = (v * 256) / rms_i;
+            st64(dst, (i * cols + j) * 8, scaled as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+// ================================================================ Part II A4: 确定性完整微型 Transformer 块
+
+fn cmd_transformer(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let seq_len: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let d_model: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let n_heads: u32 = parse_arg_i64(mem, abuf, alen, 4) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 5) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let fl: i64 = arg_span(abuf, alen, 6, sp);
+    let fs: u32 = mem_load32(sp, 0);
+    let lim_d: u32 = 16;
+    if seq_len == 0 || d_model == 0 || n_heads == 0 || seq_len > lim_d || d_model > lim_d || (d_model % n_heads) != 0 {
+        put_s(2, "lompangu: transformer dims must be in 1..16 with d_model % n_heads == 0\n");
+        return 2;
+    }
+    let d_head: u32 = d_model / n_heads;
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+
+    // 18 块 256*8=2048 B 矩阵槽（步长 2304 B，总计 ~41 KiB，位于 443520..490000）
+    let m_x: ptr = ptr_add(mem, 443520);
+    let m_wq: ptr = ptr_add(mem, 445824);
+    let m_wk: ptr = ptr_add(mem, 448128);
+    let m_wv: ptr = ptr_add(mem, 450432);
+    let m_w1: ptr = ptr_add(mem, 452736);
+    let m_w2: ptr = ptr_add(mem, 455040);
+    let m_xn: ptr = ptr_add(mem, 457344);
+    let m_qa: ptr = ptr_add(mem, 459648);
+    let m_ka: ptr = ptr_add(mem, 461952);
+    let m_va: ptr = ptr_add(mem, 464256);
+    let m_raw: ptr = ptr_add(mem, 466560);
+    let m_ac: ptr = ptr_add(mem, 468864);
+    let m_qh: ptr = ptr_add(mem, 471168);
+    let m_kht: ptr = ptr_add(mem, 473472);
+    let m_vh: ptr = ptr_add(mem, 475776);
+    let m_sq: ptr = ptr_add(mem, 478080);
+    let m_ph: ptr = ptr_add(mem, 480384);
+    let m_oq: ptr = ptr_add(mem, 482688);
+    let m_h1: ptr = ptr_add(mem, 484992);
+    let m_f1: ptr = ptr_add(mem, 487296);
+    let m_f2: ptr = ptr_add(mem, 489600);
+    let w_row: ptr = ptr_add(mem, 520000);
+
+    fill_det_rect(m_x, seq_len, d_model, seed);
+    fill_det_rect(m_wq, d_model, d_model, seed + 1);
+    fill_det_rect(m_wk, d_model, d_model, seed + 2);
+    fill_det_rect(m_wv, d_model, d_model, seed + 3);
+    fill_det_rect(m_w1, d_model, d_model, seed + 4);
+    fill_det_rect(m_w2, d_model, d_model, seed + 5);
+
+    let w2_seal: ptr = ptr_add(mem, 706600);
+    let w2_now: ptr = ptr_add(mem, 706680);
+    let hex_len: u32 = 64;
+    sha256_hex_buf(mem, m_w2, d_model * d_model * 8, w2_seal);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "weight_tamper") {
+        st64(m_w2, 0, ld64(m_w2, 0) ^ 1);
+    }
+    sha256_hex_buf(mem, m_w2, d_model * d_model * 8, w2_now);
+    if !mem_eq(w2_seal, w2_now, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    rmsnorm_native(m_x, m_xn, seq_len, d_model);
+    matmul_rect_q16(m_xn, m_wq, m_raw, m_qa, seq_len, d_model, d_model);
+    matmul_rect_q16(m_xn, m_wk, m_raw, m_ka, seq_len, d_model, d_model);
+    matmul_rect_q16(m_xn, m_wv, m_raw, m_va, seq_len, d_model, d_model);
+
+    let kv_seal: ptr = ptr_add(mem, 706600);
+    let kv_live: ptr = ptr_add(mem, 706680);
+    kv_chain_head_native(mem, m_ka, m_va, seq_len, d_model, kv_seal);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "kv_history_tamper") {
+        st64(m_ka, 0, ld64(m_ka, 0) ^ 1);
+    }
+    kv_chain_head_native(mem, m_ka, m_va, seq_len, d_model, kv_live);
+    if !mem_eq(kv_seal, kv_live, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // 分头因果注意力 + Freivalds
+    let h: u32 = 0;
+    while h < n_heads {
+        let lo: u32 = h * d_head;
+        let i: u32 = 0;
+        while i < seq_len {
+            let d: u32 = 0;
+            while d < d_head {
+                st64(m_qh, (i * d_head + d) * 8, ld64(m_qa, (i * d_model + lo + d) * 8));
+                st64(m_kht, (d * seq_len + i) * 8, ld64(m_ka, (i * d_model + lo + d) * 8));
+                st64(m_vh, (i * d_head + d) * 8, ld64(m_va, (i * d_model + lo + d) * 8));
+                d = d + 1;
+            }
+            i = i + 1;
+        }
+        matmul_rect_q16(m_qh, m_kht, m_raw, m_sq, seq_len, d_head, seq_len);
+        if verify_rect_freivalds(mem, m_qh, m_kht, m_raw, m_sq, seq_len, d_head, seq_len, kv_seal, 2) == 0 {
+            p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+            fd_write(1, out, p as u64);
+            return 1;
+        }
+        i = 0;
+        while i < seq_len {
+            let vlen: u32 = i + 1;
+            let mx: i64 = ld64(m_sq, (i * seq_len) * 8) as i64;
+            let max_j: u32 = 0;
+            let j: u32 = 1;
+            while j < vlen {
+                let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+                if sv > mx { mx = sv; max_j = j; }
+                j = j + 1;
+            }
+            let tot_w: i64 = 0;
+            j = 0;
+            while j < vlen {
+                let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+                let wv: i64 = 65536 + shift_q2_floor(sv - mx);
+                if wv < 1 { wv = 1; }
+                st64(w_row, j * 8, wv as u64);
+                tot_w = tot_w + wv;
+                j = j + 1;
+            }
+            let rem: i64 = 65536;
+            j = 0;
+            while j < seq_len {
+                if j < vlen {
+                    let pv: i64 = ((ld64(w_row, j * 8) as i64) * 65536) / tot_w;
+                    st64(m_ph, (i * seq_len + j) * 8, pv as u64);
+                    rem = rem - pv;
+                } else {
+                    st64(m_ph, (i * seq_len + j) * 8, 0);
+                }
+                j = j + 1;
+            }
+            st64(m_ph, (i * seq_len + max_j) * 8, ((ld64(m_ph, (i * seq_len + max_j) * 8) as i64) + rem) as u64);
+            i = i + 1;
+        }
+        matmul_rect_q16(m_ph, m_vh, m_raw, m_oq, seq_len, seq_len, d_head);
+        if verify_rect_freivalds(mem, m_ph, m_vh, m_raw, m_oq, seq_len, seq_len, d_head, kv_seal, 2) == 0 {
+            p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+            fd_write(1, out, p as u64);
+            return 1;
+        }
+        i = 0;
+        while i < seq_len {
+            let d: u32 = 0;
+            while d < d_head {
+                st64(m_ac, (i * d_model + lo + d) * 8, ld64(m_oq, (i * d_head + d) * 8));
+                d = d + 1;
+            }
+            i = i + 1;
+        }
+        h = h + 1;
+    }
+
+    // 残差 1 -> Pre-RMSNorm 2 -> FFN (ReLU) -> Freivalds -> 残差 2
+    let total_e: u32 = seq_len * d_model;
+    let idx: u32 = 0;
+    while idx < total_e {
+        let hv: i64 = (ld64(m_x, idx * 8) as i64) + (ld64(m_ac, idx * 8) as i64);
+        st64(m_h1, idx * 8, hv as u64);
+        idx = idx + 1;
+    }
+    rmsnorm_native(m_h1, m_xn, seq_len, d_model);
+    matmul_rect_q16(m_xn, m_w1, m_raw, m_f1, seq_len, d_model, d_model);
+    if verify_rect_freivalds(mem, m_xn, m_w1, m_raw, m_f1, seq_len, d_model, d_model, kv_seal, 2) == 0 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+    idx = 0;
+    while idx < total_e {
+        let fv: i64 = ld64(m_f1, idx * 8) as i64;
+        if fv < 0 { st64(m_f1, idx * 8, 0); }
+        idx = idx + 1;
+    }
+    matmul_rect_q16(m_f1, m_w2, m_raw, m_f2, seq_len, d_model, d_model);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "layer_sdc_bitflip") {
+        let last_off: u32 = (total_e - 1) * 8;
+        let bv: i64 = (ld64(m_raw, last_off) ^ 1) as i64;
+        st64(m_raw, last_off, bv as u64);
+        st64(m_f2, last_off, shift_q16_floor(bv) as u64);
+    }
+    if verify_rect_freivalds(mem, m_f1, m_w2, m_raw, m_f2, seq_len, d_model, d_model, kv_seal, 2) == 0 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let out_sum: i64 = 0;
+    idx = 0;
+    while idx < total_e {
+        out_sum = out_sum + (ld64(m_h1, idx * 8) as i64) + (ld64(m_f2, idx * 8) as i64);
+        idx = idx + 1;
+    }
+
+    p = buf_push_str(out, p, "COMMIT seq=");
+    p = buf_push_u64(out, p, seq_len as u64);
+    p = buf_push_str(out, p, " d=");
+    p = buf_push_u64(out, p, d_model as u64);
+    p = buf_push_str(out, p, " heads=");
+    p = buf_push_u64(out, p, n_heads as u64);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, out_sum);
+    p = buf_push_str(out, p, " kv=");
+    mem_copy(ptr_add(out, p), kv_seal, hex_len);
+    p = p + hex_len;
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part II O7: 后一致性多核 MoveBank + 因果 Merkle-DAG
+
+fn cmd_movebank(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let n_cores: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let tiles: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let sl: i64 = arg_span(abuf, alen, 5, sp);
+    let ss: u32 = mem_load32(sp, 0);
+    let max_t: u32 = 128;
+    if n_cores == 0 || tiles == 0 || tiles > max_t || n_cores > max_t {
+        put_s(2, "lompangu: movebank n_cores/tiles must be in 1..128\n");
+        return 2;
+    }
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if sl > 0 && slice_eq_lit(abuf, ss, sl as u32, "ownership_race") && n_cores > 1 {
+        p = buf_push_str(out, p, "SQUASH fault=F09_OWNERSHIP mesi=0\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let tile_len: u32 = 8;
+    let mul: u64 = 6364136223846793005;
+    let inc: u64 = 1442695040888963407;
+    let st: u64 = seed * mul + inc;
+    let leaves: ptr = ptr_add(mem, 312448);
+    let next_l: ptr = ptr_add(mem, 377984);
+    let core_cyc: ptr = ptr_add(mem, 706800);
+    mem_zero(core_cyc, n_cores * 8);
+
+    let sum_out: i64 = 0;
+    let hex_len: u32 = 64;
+    let lbuf: ptr = ptr_add(mem, 706400);
+    let t: u32 = 0;
+    while t < tiles {
+        let dot: i64 = 0;
+        let k: u32 = 0;
+        while k < tile_len {
+            st = st * mul + inc;
+            let w: i64 = (((st >> 32) % 63) as i64) - 31;
+            st = st * mul + inc;
+            let a: i64 = (((st >> 32) % 63) as i64) - 31;
+            dot = dot + w * a;
+            k = k + 1;
+        }
+        sum_out = sum_out + dot;
+        let worker: u32 = t % n_cores;
+        let lp: u32 = 0;
+        lp = buf_push_str(lbuf, lp, "T");
+        lp = buf_push_u64(lbuf, lp, t as u64);
+        lp = buf_push_str(lbuf, lp, "|C");
+        lp = buf_push_u64(lbuf, lp, worker as u64);
+        lp = buf_push_str(lbuf, lp, "|V");
+        lp = buf_push_i64(lbuf, lp, dot);
+        sha256_hex_buf(mem, lbuf, lp, ptr_add(leaves, t * hex_len));
+        st64(core_cyc, worker * 8, ld64(core_cyc, worker * 8) + 16);
+        t = t + 1;
+    }
+
+    // 折叠拓扑规范序因果 Merkle-DAG
+    let cur_p: ptr = leaves;
+    let dst_p: ptr = next_l;
+    let cur_n: u32 = tiles;
+    while cur_n > 1 {
+        let nxt_n: u32 = 0;
+        let idx: u32 = 0;
+        while idx < cur_n {
+            let l_h: ptr = ptr_add(cur_p, idx * hex_len);
+            let r_i: u32 = idx + 1;
+            if r_i >= cur_n { r_i = idx; }
+            let r_h: ptr = ptr_add(cur_p, r_i * hex_len);
+            mem_copy(lbuf, l_h, hex_len);
+            store8(lbuf, hex_len, 124 as u8);
+            mem_copy(ptr_add(lbuf, hex_len + 1), r_h, hex_len);
+            sha256_hex_buf(mem, lbuf, hex_len * 2 + 1, ptr_add(dst_p, nxt_n * hex_len));
+            nxt_n = nxt_n + 1;
+            idx = idx + 2;
+        }
+        let tmp: ptr = cur_p;
+        cur_p = dst_p;
+        dst_p = tmp;
+        cur_n = nxt_n;
+    }
+
+    let max_c: u64 = 0;
+    let ci: u32 = 0;
+    while ci < n_cores {
+        let v: u64 = ld64(core_cyc, ci * 8);
+        if v > max_c { max_c = v; }
+        ci = ci + 1;
+    }
+    let serial: u64 = (tiles as u64) * 16;
+    let parallel: u64 = max_c + 2;
+
+    p = buf_push_str(out, p, "OK cores=");
+    p = buf_push_u64(out, p, n_cores as u64);
+    p = buf_push_str(out, p, " tiles=");
+    p = buf_push_u64(out, p, tiles as u64);
+    p = buf_push_str(out, p, " mesi=0 serial=");
+    p = buf_push_u64(out, p, serial);
+    p = buf_push_str(out, p, " parallel=");
+    p = buf_push_u64(out, p, parallel);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, sum_out);
+    p = buf_push_str(out, p, " dag=");
+    mem_copy(ptr_add(out, p), cur_p, hex_len);
+    p = p + hex_len;
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
 // ================================================================ 入口分发
 
 fn _start() {
@@ -1689,6 +2080,8 @@ fn _start() {
     if slice_eq_lit(mem, cs, cn, "agent-cage") { exit_now(cmd_agent_cage(mem, mem, alen)); }
     if slice_eq_lit(mem, cs, cn, "attn") { exit_now(cmd_attn(mem, mem, alen)); }
     if slice_eq_lit(mem, cs, cn, "sparse-mac") { exit_now(cmd_sparse_mac(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "transformer") { exit_now(cmd_transformer(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "movebank") { exit_now(cmd_movebank(mem, mem, alen)); }
 
     put_s(2, "lompangu: unknown subcommand\n");
     exit_now(2);

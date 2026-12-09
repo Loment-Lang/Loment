@@ -1617,6 +1617,18 @@ def main(argv: list[str] | None = None) -> int:
     psp = sub.add_parser("sparse-mac", help="Part II: O5 2:4 结构化稀疏零跳过张量乘加")
     psp.add_argument("--size", type=int, default=16)
 
+    ptr = sub.add_parser("transformer", help="Part II: A4 确定性完整微型 Transformer 块（RMSNorm+多头注意力+FFN）")
+    ptr.add_argument("--seq", type=int, default=4)
+    ptr.add_argument("--d-model", type=int, default=8)
+    ptr.add_argument("--heads", type=int, default=2)
+    ptr.add_argument("--inject", default=None, choices=("weight_tamper", "kv_history_tamper", "layer_sdc_bitflip"))
+
+    pmb = sub.add_parser("movebank", help="Part II: O7 后一致性多核 MoveBank 织物 + 调度无关因果 Merkle-DAG")
+    pmb.add_argument("--cores", type=int, default=4)
+    pmb.add_argument("--tiles", type=int, default=8)
+    pmb.add_argument("--schedule", default="round_robin", choices=("round_robin", "reverse_cores", "core0_first"))
+    pmb.add_argument("--inject", default=None, choices=("ownership_race",))
+
     a = ap.parse_args(argv)
     if a.cmd == "sim":
         res = run_dual_plane_silicon(
@@ -1727,6 +1739,33 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[PH2-SPARSE] n={res['n']} macs={res['sparse_macs']}/{res['dense_macs']} ({res['mac_skip_ratio']}x) "
               f"sram_save={res['sram_saving_pct']}% sum={res['output_sum']}")
         return 0 if res["bit_exact_match"] else 1
+
+    if a.cmd == "transformer":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_ai  # noqa: PLC0415
+        res = pangu_ai.run_transformer_block_dual_plane(
+            seq_len=a.seq, d_model=a.d_model, n_heads=a.heads, fault_inject=a.inject,
+        )
+        if res["ok"]:
+            print(f"[PH2-XFORM] COMMIT seq={res['seq_len']} d={res['d_model']} heads={res['n_heads']} "
+                  f"sum={res['output_sum']} kv={res['kv_chain_head'][:16]}…")
+        else:
+            print(f"[PH2-XFORM] SQUASHED ({res['fault']}): {'; '.join(res['reasons'])}")
+        return 0 if res["ok"] else 1
+
+    if a.cmd == "movebank":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_perf  # noqa: PLC0415
+        res = pangu_perf.run_multicore_movebank_fabric(
+            n_cores=a.cores, tiles=a.tiles, schedule=a.schedule, fault_inject=a.inject,
+        )
+        if res["ok"]:
+            print(f"[PH2-MOVEBANK] OK cores={res['n_cores']} tiles={res['tiles']} mesi=0 "
+                  f"cycles={res['parallel_cycles']}/{res['serial_cycles']} ({res['parallel_speedup']}x) "
+                  f"dag={res['causal_dag_root'][:16]}…")
+        else:
+            print(f"[PH2-MOVEBANK] SQUASHED ({res['fault']}): {'; '.join(res['reasons'])}")
+        return 0 if res["ok"] else 1
     return 2
 
 

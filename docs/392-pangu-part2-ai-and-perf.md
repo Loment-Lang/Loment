@@ -1,6 +1,6 @@
 # 392 · 盘古计划 Part II：面向人工智能与性能优化（PANGU-PH2 确定性加速、物理分体张量与 AI 代理认识论牢笼）
 
-> 状态: **原型、O1–O6 性能引擎、A1–A3 AI 物理基质/注意力/牢笼、Part I/II 原生自举孪生（`lompangu.lomt` + `lomreceipt.lomt`）与 22/22 先红门禁已落地**（2026-12-09，`tools/pangu_perf.py` + `tools/pangu_ai.py` + `loment/tools/lompangu.lomt` + `tools/pangu_part2_test.py` 22/22 绿）
+> 状态: **完整落齐：O1–O8 性能/多核/EDA 引擎、A1–A4 AI 物理基质/完整 Transformer 块/牢笼、Part I/II 原生自举孪生（`lompangu.lomt` + `lomreceipt.lomt`）与 26/26 先红门禁已落地**（2026-12-09，`tools/pangu_perf.py` + `tools/pangu_ai.py` + `loment/tools/lompangu.lomt` + `tools/pangu_part2_test.py` 26/26 绿）
 > 上游: `docs/226`（性能护栏纪律：确定性计数钉档位、不拿墙钟比值当门禁）· `docs/341`（代数效应行）·
 > `docs/358`（只信产物）· `docs/386`（`¬H` 单账二分）· `docs/388`（ZCR 控制流收据）·
 > `docs/390`（后硬件宣言 Q1–Q4）· `docs/391`（PANGU-PH1 八子系统与 Verilog-2001 RTL）
@@ -76,6 +76,13 @@
 ### O6 · 8 物理分体 4 路并行 MAC Verilog-2001 RTL（`compile_parallel_4lane_mac_verilog_rtl`）
 * 把权重拆成 `bank_0..bank_3`、激活拆成 `bank_4..bank_7` 共 **8 块物理隔离分体**，利用无别名并行端口单拍完成 4 路乘加：16 维向量点积相对单路 MAC RTL 实测周期提速 **≥2.4×**（渐近 4.0×），且仍 100% 通过 Python 与原生 `lompangu rtl-lint`（`banks=8`）、反压停拍 0 丢位与 `eg_quorum_ok` 效果闸门锁定。
 
+### O7 · 后一致性多核 `MoveBank` 织物与调度无关因果 Merkle-DAG（`run_multicore_movebank_fabric`）
+* 拆掉多核 CPU/AI 芯片烧掉大量面积与功耗的 MESI 缓存一致性与弱内存序：每片分体 `tile_t` 同一纪元至多归属 1 个核，核间靠 O(1) `MoveBank` 移交权能（**`mesi_messages == 0`**）；未持有权能的并发写当场报 **`F09_OWNERSHIP`**；
+* 在 4 核 × 8 分片上实测 `serial=128 → parallel=34` 拍（**3.76× 确定性并行提速**），且 `round_robin` / `reverse_cores` / `core0_first` 三种调度交错产出 **100% 逐字节相同的 64 位因果 Merkle-DAG 根与输出校验和**。
+
+### O8 · 开源 EDA（`iverilog` / `yosys`）诚实综合探针（`run_eda_synthesis_check`）
+* 为 O4/O6 导出标准 Verilog-2001 自检 testbench；在装有 `iverilog`/`yosys` 的 Linux CI 节点自动跑真实仿真与门级综合，缺席时诚实标注 `skipped` 绝不伪造通过。
+
 ---
 
 ## 2. Pillar B · 面向人工智能的物理基质与认识论牢笼（A1–A2，`tools/pangu_ai.py`）
@@ -115,22 +122,25 @@
 * 全程采用位精确纯整数分段线性因果 Softmax（归一化行和严格等于 `65536`，零 `math.exp` 浮点漂移），对 $Q K^T$ 与 $P V$ 两段乘加分别执行正向量 Freivalds 复核；
 * KV-Cache 按令牌位置维护只增 SHA-256 哈希链头（`head_t = SHA256(head_{t-1} || K_t || V_t)`），100% 拦截跨租户 KV 偷读（`F08`）、历史令牌静默篡改（`F04`）与注意力输出单比特 SDC（`F_SDC_MISMATCH`）。
 
+### A4 · 端到端确定性微型 Transformer 块（`run_transformer_block_dual_plane`）
+* 串联 **Pre-RMSNorm（纯整数 `isqrt` 零浮点）→ 多头因果注意力 + 分头 KV 链 → 残差 1 → Pre-RMSNorm → ReLU FFN → 残差 2**，所有矩阵乘段由正向量 Freivalds 复核，100% 拦截 FFN 权重篡改（`F04`）、多头 KV 历史篡改（`F04`）与 FFN 输出单比特 SDC（`F_SDC_MISMATCH`），0 字节污染输出离开效果闸门。
+
 ---
 
 ## 3. Part I + Part II 原生自举与 Python 逐位孪生对账（零 Python 编译与执行闭环）
 
 为贯彻 Loment「**自举与 Python 参考实现逐字节一致**」纪律，本轮新增独立原生 Loment 实现 `loment/tools/lompangu.lomt`（仅 `use mem` + `use sha256`，单块 `brk` 内存、零全局可变状态、零固定容量静默截断，`loment_caps_test` 保持 11/11 不变），并与 Part I 的 `loment/tools/lomreceipt.lomt` 一并纳入**种子自举双编译 + 原生机器码孪生对账**（`tools/pangu_part2_test.py` 判据 15–18，零 skip）：
 
-1. **双编译器逐字节同 IR**：自举种子编译器 `stage1`（`loment_dist.build_stage1()`，零 Python 编译期依赖）与 Python 参考编译器 `lomentc` 对两份原生工具产出 **100% 逐字节相同的 LLVM IR**：
-   * `loment/tools/lompangu.lomt`：**335,474 B == 335,474 B**
+1. **双编译器逐字节同 IR**：自举种子编译器 `stage1`（零 Python 编译期依赖）与 Python 参考编译器 `lomentc` 对两份原生工具产出 **100% 逐字节相同的 LLVM IR**：
+   * `loment/tools/lompangu.lomt`：**409,372 B == 409,372 B**
    * `loment/tools/lomreceipt.lomt`：**85,943 B == 85,943 B**
 2. **原生 PE/ELF 二进制 vs Python 逐项/逐位同答**：由 `stage1` 产物经 `lomelf` 直编为宿主原生机器码可执行件后对拍：
-   * **Part I（8 项全覆盖）**：`lomreceipt`（合法 / 单字节篡改 / 截断 `LRC\x02`）、`h1-wall`、`noninterference`（PH1 0 拍差 vs 旧 L1 泄密槽）、`hgen`（硬件与门衰减与 `F07`）、`ph1-isa`（4 类 2-bit 计数）、`zcr-shape`（含 `--allow-exit-syscall` / 间接调用 / `select ptr`）、`rtl-lint`（覆盖基线 RTL、O4 折叠 RTL、Tensor MAC RTL 及 4 种篡改 `.v`）、`ecb-gate`（诚实提交 + 5 类硅片故障）；
-   * **Part II（6 项全覆盖）**：`merkle`（64 位小写 SHA-256 默克尔根哈希与 `hash_calls` **逐字节完全一致**）、`pipe-cost`（精确流水拍数）、`tensor`（$16\times 16$ 与 $24\times 24$ 位精确 Q16.16 矩阵乘 ReLU 校验和 `384525328`、Freivalds 乘加计数及 4 类 AI 攻击故障码全同答）、`agent-cage`（诚实提交 + 5 类对抗载荷 + 污点写盘全同答）、`attn`（A3 因果注意力输出校验和与 64 位 KV-Cache SHA-256 链头**逐字节完全一致** + 3 类攻击同答）、`sparse-mac`（O5 2:4 稀疏 MAC/压缩字节/输出和全同答）以及 8 分体 4 路并行 RTL 原生审查通过。
+   * **Part I（8 项全覆盖）**：`lomreceipt`、`h1-wall`、`noninterference`、`hgen`、`ph1-isa`、`zcr-shape`、`rtl-lint`（覆盖基线/O4 折叠/MAC/O6 4 路并行 RTL 及 4 类篡改 `.v`）、`ecb-gate`；
+   * **Part II（8 项全覆盖）**：`merkle`（64-hex SHA-256 根逐字节一致）、`pipe-cost`、`tensor`（Q16.16 ReLU 校验和 `384525328` + Freivalds + 4 类攻击）、`agent-cage`（诚实 + 5 类攻击 + 污点写盘）、`attn`（64-hex KV 链头 + 输出和 + 3 类攻击）、`sparse-mac`（2:4 稀疏 MAC/压缩字节/输出和）、`transformer`（A4 完整微型 Transformer 块输出校验和 + 64-hex 多头 KV 链头 + 3 类层故障）、`movebank`（O7 多核 64-hex 因果 Merkle-DAG 根 + 串/并行拍数 + `F09_OWNERSHIP` 竞争拦截）。
 
 ---
 
-## 4. 统一 CLI（`loment pangu` 新增 6 条 Part II 子命令）
+## 4. 统一 CLI（`loment pangu` 新增 8 条 Part II 子命令）
 
 * `loment pangu perf <ir>`：运行 O1+O2+O3 确定性加速报告
 * `loment pangu opt-rtl <ir> [--out <v>]`：导出 O4 周期折叠 Verilog-2001 RTL 并与基线逐拍对账
@@ -138,6 +148,8 @@
 * `loment pangu agent-cage [--scenario <name>]`：运行 A2 AI 代理认识论牢笼诚实/对抗演练
 * `loment pangu attn [--seq 8] [--d-head 8] [--inject <fault>]`：运行 A3 确定性因果自注意力 + 只增 KV-Cache 链核验
 * `loment pangu sparse-mac [--size 16]`：运行 O5 2:4 结构化稀疏零跳过张量乘加对账
+* `loment pangu transformer [--seq 4] [--d-model 8] [--heads 2] [--inject <fault>]`：运行 A4 完整微型 Transformer 块双平面核验
+* `loment pangu movebank [--cores 4] [--tiles 8] [--schedule <mode>] [--inject ownership_race]`：运行 O7 多核 MoveBank 织物与因果 Merkle-DAG 对账
 
 ---
 

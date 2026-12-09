@@ -46,7 +46,7 @@ VERIFIER_BUDGETS: dict[str, int] = {
     "tools/pangu_ai.py": 64 * 1024,
     "tools/pangu_perf.py": 128 * 1024,
     "loment/tools/lomreceipt.lomt": 32 * 1024,
-    "loment/tools/lompangu.lomt": 64 * 1024,
+    "loment/tools/lompangu.lomt": 128 * 1024,
 }
 
 

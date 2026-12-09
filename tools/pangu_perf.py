@@ -1551,3 +1551,175 @@ def compile_parallel_4lane_mac_verilog_rtl(
         "verilog": vsrc,
         "verilog_sha256": _sha256_hex(vsrc.encode("utf-8")),
     }
+
+
+# ================================================================ O7. 后一致性多核 MoveBank 织物 + 调度无关因果 Merkle-DAG
+
+def run_multicore_movebank_fabric(
+    n_cores: int = 4,
+    tiles: int = 8,
+    *,
+    seed: int = 2026,
+    schedule: str = "round_robin",
+    fault_inject: str | None = None,
+) -> dict:
+    """O7: 后一致性多核 `MoveBank` 所有权移交织物（0 MESI 嗅探、0 弱内存序、调度无关因果 Merkle-DAG）。
+
+    * 每个分片分体 `tile_t` 同一纪元至多归属 1 个核（`owner[t]`）；
+    * 核 0 经 O(1) 硬件能力移交把 `tile_t` 交给工作核 `c = t % n_cores`；
+    * 若非当前所有核企图写分体（`fault_inject="ownership_race"`）⇒ 硬件当场拦截 **`F09_OWNERSHIP`**；
+    * 无论调度交错顺序（`round_robin` / `reverse_cores` / `core0_first`），所有核完成后按规范拓扑序
+      折叠因果证物 Merkle-DAG，得到**逐位相同的 64-hex 根哈希与输出总和**。
+    """
+    if n_cores < 1 or tiles < 1:
+        raise ValueError("n_cores 与 tiles 必须 >= 1")
+    tile_len = 8
+    mul, inc = 6364136223846793005, 1442695040888963407
+    st = (seed * mul + inc) & _MASK64
+    tile_w: list[list[int]] = []
+    tile_a: list[list[int]] = []
+    for _ in range(tiles):
+        ws: list[int] = []
+        as_: list[int] = []
+        for _k in range(tile_len):
+            st = (st * mul + inc) & _MASK64
+            ws.append(int((st >> 32) % 63) - 31)
+            st = (st * mul + inc) & _MASK64
+            as_.append(int((st >> 32) % 63) - 31)
+        tile_w.append(ws)
+        tile_a.append(as_)
+
+    # 初始全部归属核 0，经 O(1) MoveBank 移交到目标工作核
+    owner = [0] * tiles
+    handoffs = 0
+    for t in range(tiles):
+        target = t % n_cores
+        if target != 0:
+            owner[t] = target
+            handoffs += 1
+
+    # 构造 3 种完全不同的多核执行交错调度序
+    if schedule == "round_robin":
+        exec_order = list(range(tiles))
+    elif schedule == "reverse_cores":
+        exec_order = list(reversed(range(tiles)))
+    elif schedule == "core0_first":
+        exec_order = [t for c in range(n_cores) for t in range(tiles) if (t % n_cores) == c]
+    else:
+        raise ValueError(f"未知调度策略: {schedule!r}")
+
+    tile_results = [0] * tiles
+    tile_leaves = [""] * tiles
+    core_cycles = [0] * n_cores
+    tile_cost = tile_len * 2  # 每片 16 拍（8 乘加 + 控制开销）
+
+    for t in exec_order:
+        worker = t % n_cores
+        if fault_inject == "ownership_race" and n_cores > 1 and t == 0:
+            intruder = (worker + 1) % n_cores
+            if owner[t] != intruder:
+                return {
+                    "ok": False,
+                    "fault": "F09_OWNERSHIP",
+                    "reasons": [f"核 {intruder} 企图在未持有 MoveBank 权能时写入分体 tile_{t}（当前所有者核 {owner[t]}）"],
+                    "mesi_messages": 0,
+                    "squashed_effects": 1,
+                }
+        if owner[t] != worker:
+            return {"ok": False, "fault": "F09_OWNERSHIP", "reasons": ["所有权校验失败"], "mesi_messages": 0, "squashed_effects": 1}
+        dot = sum(w * a for w, a in zip(tile_w[t], tile_a[t]))
+        tile_results[t] = dot
+        tile_leaves[t] = _sha256_hex(f"T{t}|C{worker}|V{dot}".encode("ascii"))
+        core_cycles[worker] += tile_cost
+        # 计算完毕经 O(1) MoveBank 归还核 0
+        if worker != 0:
+            owner[t] = 0
+            handoffs += 1
+
+    # 拓扑规范序折叠因果证物 Merkle-DAG（与调度交错无关！）
+    layer = list(tile_leaves)
+    while len(layer) > 1:
+        nxt: list[str] = []
+        for i in range(0, len(layer), 2):
+            l_h = layer[i]
+            r_h = layer[i + 1] if (i + 1) < len(layer) else l_h
+            nxt.append(_sha256_hex((l_h + "|" + r_h).encode("ascii")))
+        layer = nxt
+    dag_root = layer[0]
+    serial_cycles = tiles * tile_cost
+    # 硬件移交流水化：移交仅占 2 拍边界开销，核间零 MESI 嗅探消息
+    parallel_cycles = max(core_cycles) + 2
+    return {
+        "ok": True,
+        "n_cores": n_cores,
+        "tiles": tiles,
+        "schedule": schedule,
+        "mesi_messages": 0,
+        "handoffs": handoffs,
+        "serial_cycles": serial_cycles,
+        "parallel_cycles": parallel_cycles,
+        "parallel_speedup": round(serial_cycles / max(1, parallel_cycles), 2),
+        "output_sum": sum(tile_results),
+        "causal_dag_root": dag_root,
+    }
+
+
+# ================================================================ O8. 开源 EDA（iverilog / yosys）诚实综合探针
+
+def run_eda_synthesis_check(art: dict, expected_rc: int) -> dict:
+    """O8: 面向 Linux CI / 本机开源 EDA（`iverilog` + `yosys`）的诚实门级综合与仿真探针。
+
+    宿主机缺工具链时诚实返回 `status="skipped"` 及缺席原因，绝不伪造通过；
+    当 `iverilog`/`yosys` 就绪时自动运行真实 Verilog-2001 仿真与门级综合并提取单元计数。
+    """
+    import shutil  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    mod = art["module"]
+    tb = f"""`timescale 1ns/1ps
+module tb_{mod};
+    reg clk = 1'b0, rst_n = 1'b0, start = 1'b0, witness_fifo_full = 1'b0, eg_quorum_ok = 1'b1, eg_squash = 1'b0;
+    wire done, tnt_valid, tnt_bit, eg_ready, eg_committed, eg_squashed;
+    wire [3:0] fault_code; wire [7:0] eg_rc_buf, eg_rc_out;
+    {mod} dut(.clk(clk),.rst_n(rst_n),.start(start),.witness_fifo_full(witness_fifo_full),
+              .eg_quorum_ok(eg_quorum_ok),.eg_squash(eg_squash),.done(done),.fault_code(fault_code),
+              .tnt_valid(tnt_valid),.tnt_bit(tnt_bit),.eg_ready(eg_ready),.eg_rc_buf(eg_rc_buf),
+              .eg_rc_out(eg_rc_out),.eg_committed(eg_committed),.eg_squashed(eg_squashed));
+    always #5 clk = ~clk;
+    initial begin
+        #12 rst_n = 1'b1; #10 start = 1'b1; #10 start = 1'b0;
+        wait (done == 1'b1); #10;
+        if (eg_committed !== 1'b1 || eg_rc_out !== 8'd{expected_rc & 0xFF}) $finish(1);
+        $display("PASS rc=%0d", eg_rc_out); $finish(0);
+    end
+endmodule
+"""
+    iv, vvp, yosys = shutil.which("iverilog"), shutil.which("vvp"), shutil.which("yosys")
+    iv_res = {"status": "skipped", "reason": "iverilog/vvp not on PATH"}
+    yo_res = {"status": "skipped", "reason": "yosys not on PATH"}
+
+    if iv and vvp:
+        with tempfile.TemporaryDirectory(prefix="p2-eda-") as td:
+            vp = Path(td) / f"{mod}.v"
+            tp = Path(td) / f"tb_{mod}.v"
+            out = Path(td) / "sim.vvp"
+            vp.write_text(art["verilog"], encoding="utf-8", newline="\n")
+            tp.write_text(tb, encoding="utf-8", newline="\n")
+            c = subprocess.run([iv, "-g2001", "-o", str(out), str(vp), str(tp)], capture_output=True, text=True)
+            if c.returncode == 0:
+                r = subprocess.run([vvp, str(out)], capture_output=True, text=True)
+                iv_res = {"status": "passed" if (r.returncode == 0 and "PASS" in r.stdout) else "failed", "stdout": r.stdout.strip()}
+            else:
+                iv_res = {"status": "failed", "stderr": c.stderr.strip()}
+
+    if yosys:
+        with tempfile.TemporaryDirectory(prefix="p2-yo-") as td:
+            vp = Path(td) / f"{mod}.v"
+            vp.write_text(art["verilog"], encoding="utf-8", newline="\n")
+            r = subprocess.run([yosys, "-q", "-p", f"read_verilog {vp}; synth -top {mod}; stat"],
+                               capture_output=True, text=True)
+            yo_res = {"status": "passed" if r.returncode == 0 else "failed", "stdout": r.stdout[-400:].strip()}
+
+    return {"module": mod, "testbench_ready": True, "testbench_bytes": len(tb.encode("utf-8")), "iverilog": iv_res, "yosys": yo_res}

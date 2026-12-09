@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""pangu_part2_test.py — 盘古计划 Part II（面向人工智能与性能优化）+ Part I/II 自举孪生 22 条先红判据（`docs/392`）。
+"""pangu_part2_test.py — 盘古计划 Part II（面向人工智能与性能优化）+ Part I/II 自举孪生 26 条先红判据（`docs/392`）。
 
 零 skip，Windows 与 Linux CI 同跑：
-  1–14: O1–O4 确定性加速 / A1 物理分体张量+Freivalds / A2 AI 代理牢笼 / 独立性与 CLI
+  1–14 : O1–O4 确定性加速 / A1 物理分体张量+Freivalds / A2 AI 代理牢笼 / 独立性与 CLI
   15–18: Part I + Part II 自举编译器 `stage1 == lomentc` 同 IR + 原生 PE/ELF 孪生同答
-  19. `test_a3_causal_attention_and_kv_chain_dual_plane` — A3 因果自注意力 + 只增 KV-Cache 链 + 3 类攻击 0 泄漏
-  20. `test_o5_sparse_2to4_zero_skip_exact_match_and_sram_save` — O5 2:4 结构化稀疏 2.00× MAC 跳过 + 46.88% SRAM 压缩 + 逐位等价
-  21. `test_o6_parallel_4lane_mac_rtl_beats_1lane_and_passes_lint` — O6 8 分体 4 路并行 MAC RTL 提速 >2.4× + 反压/效果闸门/审查通过
-  22. `test_selfhost_phase2b_attn_sparse_4lane_matches_python` — `stage1` 原生 `lompangu` 二进制与 Python 在 `attn`/`sparse-mac`/`4-lane RTL lint` + CLI 全双边一致
+  19–22: Phase 2B（A3 因果注意力+KV链 / O5 2:4 稀疏 / O6 4路并行 MAC RTL / 双边一致）
+  23   : `test_a4_full_transformer_block_dual_plane_and_faults` — A4 完整微型 Transformer 块（RMSNorm+多头注意力+FFN）与 3 类层故障
+  24   : `test_o7_multicore_movebank_schedule_invariant_dag_and_race_trap` — O7 后一致性多核 MoveBank 0-MESI 提速、3 调度同根与 F09 竞争拦截
+  25   : `test_o8_open_eda_harness_and_testbench_generation` — O8 开源 EDA（`iverilog`/`yosys`）诚实探针与自检 testbench 导出
+  26   : `test_selfhost_phase2c_transformer_and_movebank_matches_python` — `stage1` 原生 `lompangu` 二进制在 A4/O7 及 CLI 上与 Python 逐位一致
 
 用法: python tools/pangu_part2_test.py
 """
@@ -715,6 +716,83 @@ def test_selfhost_phase2b_attn_sparse_4lane_matches_python():
         c2 = subprocess.run([sys.executable, cli, "pangu", "sparse-mac", "--size", "16"],
                             capture_output=True, text=True)
         assert c2.returncode == 0 and "[PH2-SPARSE]" in c2.stdout and "2.0x" in c2.stdout, c2.stdout + c2.stderr
+
+
+@test
+def test_a4_full_transformer_block_dual_plane_and_faults():
+    """A4: 完整微型 Transformer 块（RMSNorm+多头注意力+FFN）逐位确定，且 3 类层故障全 0 泄漏。"""
+    r1 = AI.run_transformer_block_dual_plane(seq_len=4, d_model=8, n_heads=2, seed=2026, rounds=2)
+    r2 = AI.run_transformer_block_dual_plane(seq_len=4, d_model=8, n_heads=2, seed=2026, rounds=2)
+    assert r1["ok"] and r1["output_sum"] == r2["output_sum"] and r1["kv_chain_head"] == r2["kv_chain_head"]
+    assert len(r1["kv_chain_head"]) == 64
+
+    for atk, want in (("weight_tamper", "F04"), ("kv_history_tamper", "F04"), ("layer_sdc_bitflip", "F_SDC_MISMATCH")):
+        bad = AI.run_transformer_block_dual_plane(seq_len=4, d_model=8, n_heads=2, seed=2026, rounds=2, fault_inject=atk)
+        assert not bad["ok"] and bad["fault"] == want and bad["squashed_effects"] == 1
+
+
+@test
+def test_o7_multicore_movebank_schedule_invariant_dag_and_race_trap():
+    """O7: 后一致性多核 MoveBank 0 MESI 提速 ≥3.5×，3 种核调度产出逐位相同因果 Merkle-DAG，未移交并发写报 F09。"""
+    runs = [
+        PF.run_multicore_movebank_fabric(n_cores=4, tiles=8, seed=2026, schedule=s)
+        for s in ("round_robin", "reverse_cores", "core0_first")
+    ]
+    assert all(r["ok"] and r["mesi_messages"] == 0 for r in runs)
+    assert len({r["causal_dag_root"] for r in runs}) == 1, "DAG root must be schedule-invariant!"
+    assert len({r["output_sum"] for r in runs}) == 1
+    assert runs[0]["parallel_speedup"] >= 3.5, runs[0]
+
+    race = PF.run_multicore_movebank_fabric(n_cores=4, tiles=8, seed=2026, fault_inject="ownership_race")
+    assert not race["ok"] and race["fault"] == "F09_OWNERSHIP" and race["squashed_effects"] == 1
+
+
+@test
+def test_o8_open_eda_harness_and_testbench_generation():
+    """O8: 开源 EDA 综合探针对 O4 折叠 RTL 与 O6 4 路并行 MAC RTL 导出自检 testbench 并诚实探测工具链。"""
+    art4 = PF.compile_parallel_4lane_mac_verilog_rtl([1] * 16, [2] * 16)
+    eda = PF.run_eda_synthesis_check(art4, art4["expected_rc"])
+    assert eda["testbench_ready"] and eda["testbench_bytes"] > 400
+    assert eda["iverilog"]["status"] in ("passed", "skipped")
+    assert eda["yosys"]["status"] in ("passed", "skipped")
+
+
+@test
+def test_selfhost_phase2c_transformer_and_movebank_matches_python():
+    """Phase 2C 自举双边一致：`stage1` 原生 `lompangu` 二进制在 A4/O7 与 CLI 上与 Python 逐位一致。"""
+    with tempfile.TemporaryDirectory(prefix="sh-p2c-") as td:
+        exe, _ = _build_native_from_stage1("lompangu.lomt", Path(td))
+
+        # 1) A4 Full Transformer Block: 输出校验和 + 64-hex 多头 KV 链头逐字节一致！
+        t_py = AI.run_transformer_block_dual_plane(seq_len=4, d_model=8, n_heads=2, seed=2026, rounds=2)
+        r_t = subprocess.run([str(exe), "transformer", "4", "8", "2", "2026", "none"], capture_output=True, text=True)
+        expect_t = f"COMMIT seq=4 d=8 heads=2 sum={t_py['output_sum']} kv={t_py['kv_chain_head']}\n"
+        assert r_t.returncode == 0 and r_t.stdout == expect_t, (r_t.stdout, expect_t)
+
+        for atk, want in (("weight_tamper", "F04"), ("kv_history_tamper", "F04"), ("layer_sdc_bitflip", "F_SDC_MISMATCH")):
+            r_tb = subprocess.run([str(exe), "transformer", "4", "8", "2", "2026", atk], capture_output=True, text=True)
+            assert r_tb.returncode == 1 and r_tb.stdout == f"SQUASH fault={want}\n", (atk, r_tb.stdout)
+
+        # 2) O7 Multi-Core MoveBank: 64-hex 因果 Merkle-DAG 根 + 串/并行拍数 + 输出和 + F09 竞争拦截逐字节一致！
+        m_py = PF.run_multicore_movebank_fabric(n_cores=4, tiles=8, seed=2026, schedule="round_robin")
+        r_m = subprocess.run([str(exe), "movebank", "4", "8", "2026", "round_robin"], capture_output=True, text=True)
+        expect_m = (
+            f"OK cores=4 tiles=8 mesi=0 serial={m_py['serial_cycles']} parallel={m_py['parallel_cycles']} "
+            f"sum={m_py['output_sum']} dag={m_py['causal_dag_root']}\n"
+        )
+        assert r_m.returncode == 0 and r_m.stdout == expect_m, (r_m.stdout, expect_m)
+
+        r_mr = subprocess.run([str(exe), "movebank", "4", "8", "2026", "ownership_race"], capture_output=True, text=True)
+        assert r_mr.returncode == 1 and r_mr.stdout == "SQUASH fault=F09_OWNERSHIP mesi=0\n", r_mr.stdout
+
+        # 3) CLI `loment pangu transformer` / `movebank` 冒烟
+        cli = str(ROOT / "tools" / "loment.py")
+        c1 = subprocess.run([sys.executable, cli, "pangu", "transformer", "--seq", "4", "--d-model", "8", "--heads", "2"],
+                            capture_output=True, text=True)
+        assert c1.returncode == 0 and "[PH2-XFORM] COMMIT" in c1.stdout, c1.stdout + c1.stderr
+        c2 = subprocess.run([sys.executable, cli, "pangu", "movebank", "--cores", "4", "--tiles", "8"],
+                            capture_output=True, text=True)
+        assert c2.returncode == 0 and "[PH2-MOVEBANK] OK" in c2.stdout and "mesi=0" in c2.stdout, c2.stdout + c2.stderr
 
 
 def main() -> int:

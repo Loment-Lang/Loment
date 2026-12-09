@@ -1567,7 +1567,7 @@ def verify_timing_noninterference(secret_a: int, secret_b: int, *,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="loment pangu",
-                                 description="盘古计划与 PANGU-PH1 后硬件统一命令行 (docs/390·391)")
+                                 description="盘古计划 Part I/II 与 PANGU-PH1/PH2 统一命令行 (docs/390·391·392)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     ps = sub.add_parser("sim", help="在 PANGU-PH1 双平面硅片上运行 IR 并核验效果闸门")
     ps.add_argument("ir")
@@ -1587,6 +1587,35 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("rtl", help="将 ¬H IR 编译为可综合级 Verilog-2001 RTL 并逐周期仿真")
     pr.add_argument("ir")
     pr.add_argument("--out", default=None)
+
+    ppf = sub.add_parser("perf", help="Part II: 对比 PH1(T0) 与 PH2(O1 超级块 + O2 默克尔 + O3 流水重叠)")
+    ppf.add_argument("ir")
+    ppf.add_argument("--chunk-size", type=int, default=32)
+
+    por = sub.add_parser("opt-rtl", help="Part II: O4 无别名周期折叠 Verilog-2001 RTL 综合与周期对账")
+    por.add_argument("ir")
+    por.add_argument("--out", default=None)
+
+    ptn = sub.add_parser("tensor", help="Part II: 确定性物理分体张量 + Freivalds O(n²) 双平面推理")
+    ptn.add_argument("--size", type=int, default=24)
+    ptn.add_argument("--rounds", type=int, default=2)
+    ptn.add_argument("--inject", default=None,
+                     choices=("sdc_single_bitflip", "trojan_bias_drift",
+                              "weight_tamper", "kv_cross_tenant_read"))
+
+    pac = sub.add_parser("agent-cage", help="Part II: AI 代理认识论牢笼（EffectGate × HGEN × 污点防火墙）")
+    pac.add_argument("--scenario", default="honest_summarize",
+                     choices=("honest_summarize", "prompt_injection_exfil", "subagent_escalation",
+                              "undeclared_syscall_smuggle", "budget_dos_loop", "dishonest_worker_forgery"))
+
+    pat = sub.add_parser("attn", help="Part II: A3 确定性因果自注意力 + 只增密封 KV-Cache 链")
+    pat.add_argument("--seq", type=int, default=8)
+    pat.add_argument("--d-head", type=int, default=8)
+    pat.add_argument("--inject", default=None,
+                     choices=("kv_cross_tenant", "kv_history_tamper", "attn_sdc_bitflip"))
+
+    psp = sub.add_parser("sparse-mac", help="Part II: O5 2:4 结构化稀疏零跳过张量乘加")
+    psp.add_argument("--size", type=int, default=16)
 
     a = ap.parse_args(argv)
     if a.cmd == "sim":
@@ -1629,6 +1658,75 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[PH1-RTL] {art['module']} states={art['state_count']} banks={len(art['banks'])} "
               f"sim_rc={sim['eg_rc_out']} cycles={sim['cycles']} tnt={len(sim['tnt_bits'])}b")
         return 0
+
+    if a.cmd == "perf":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_perf  # noqa: PLC0415
+        ir = Path(a.ir).read_text(encoding="utf-8")
+        fast = pangu_perf.run_ph2_fast(ir, chunk_size=a.chunk_size)
+        pipe = pangu_perf.run_pipelined_dual_plane(ir, epoch_size=a.chunk_size)
+        c = fast["counters"]
+        print(f"[PH2-PERF] rc={fast['rc']} dispatches={c['superblock_dispatches']}/{c['dynamic_instrs']} "
+              f"({c['dispatch_reduction_ratio']}x) hashes={c['hash_calls']}/{c['naive_ph1_hash_calls']} "
+              f"({c['hash_reduction_ratio']}x) pipe={pipe['pipelined_cycles']}/{pipe['serial_cycles']} "
+              f"({pipe['pipeline_speedup']}x)")
+        return 0
+
+    if a.cmd == "opt-rtl":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_perf  # noqa: PLC0415
+        import pangu_rtl  # noqa: PLC0415
+        ir = Path(a.ir).read_text(encoding="utf-8")
+        r1 = pangu_rtl.compile_ir_to_verilog_rtl(ir)
+        s1 = pangu_rtl.simulate_verilog_rtl(r1["verilog"], eg_quorum_ok=True)
+        r2 = pangu_perf.compile_ir_to_collapsed_verilog_rtl(ir)
+        s2 = pangu_rtl.simulate_verilog_rtl(r2["verilog"], eg_quorum_ok=True)
+        if a.out:
+            Path(a.out).write_text(r2["verilog"], encoding="utf-8", newline="\n")
+        ratio = round(s1["cycles"] / max(1, s2["cycles"]), 2)
+        print(f"[PH2-OPT-RTL] {r2['module']} states={r1['state_count']}->{r2['state_count']} "
+              f"cycles={s1['cycles']}->{s2['cycles']} ({ratio}x) rc={s2['eg_rc_out']} tnt={len(s2['tnt_bits'])}b")
+        return 0 if (s1["eg_rc_out"] == s2["eg_rc_out"] and s1["tnt_bits"] == s2["tnt_bits"]) else 1
+
+    if a.cmd == "tensor":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_ai  # noqa: PLC0415
+        res = pangu_ai.run_ai_tensor_dual_plane(n=a.size, rounds=a.rounds, fault_inject=a.inject)
+        if res["ok"]:
+            print(f"[PH2-TENSOR] COMMIT n={res['n']} macs={res['freivalds_verifier_macs']}/{res['naive_verifier_macs']} "
+                  f"({res['mac_reduction_ratio']}x) seal={res['commit_seal'][:16]}…")
+        else:
+            print(f"[PH2-TENSOR] SQUASHED ({res['fault']}): {'; '.join(res['reasons'])}")
+        return 0 if res["ok"] else 1
+
+    if a.cmd == "agent-cage":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_ai  # noqa: PLC0415
+        res = pangu_ai.run_agent_cage_scenario(a.scenario)
+        if res["ok"]:
+            print(f"[PH2-CAGE] COMMIT ({a.scenario}) eff={len(res['committed_effects'])} seal={res['commit_seal'][:16]}…")
+        else:
+            print(f"[PH2-CAGE] SQUASHED ({a.scenario}): {'; '.join(res['reasons'])}")
+        return 0 if res["ok"] else 1
+
+    if a.cmd == "attn":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_ai  # noqa: PLC0415
+        res = pangu_ai.run_kv_attention_dual_plane(seq_len=a.seq, d_head=a.d_head, fault_inject=a.inject)
+        if res["ok"]:
+            print(f"[PH2-ATTN] COMMIT seq={res['seq_len']} d={res['d_head']} sum={res['output_sum']} "
+                  f"kv={res['kv_chain_head'][:16]}…")
+        else:
+            print(f"[PH2-ATTN] SQUASHED ({res['fault']}): {'; '.join(res['reasons'])}")
+        return 0 if res["ok"] else 1
+
+    if a.cmd == "sparse-mac":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import pangu_perf  # noqa: PLC0415
+        res = pangu_perf.run_sparse_2to4_zero_skip(n=a.size)
+        print(f"[PH2-SPARSE] n={res['n']} macs={res['sparse_macs']}/{res['dense_macs']} ({res['mac_skip_ratio']}x) "
+              f"sram_save={res['sram_saving_pct']}% sum={res['output_sum']}")
+        return 0 if res["bit_exact_match"] else 1
     return 2
 
 

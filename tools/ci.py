@@ -258,6 +258,8 @@ STATIC_CHECKS = ("lomc_test", "lom_audit", "lomentc_test", "lspe_test", "potato_
                  "epistemic_substrate_test",
                  # PANGU-PH1 八子系统 + 可综合级 Verilog-2001 RTL 四重孪生 + 六堵墙 H1–H6 + 原生 lomreceipt（`docs/391`）。
                  "pangu_hw_test",
+                 # 盘古 Part II：面向人工智能（物理分体张量+Freivalds/AI 代理牢笼）与性能优化 O1–O4（`docs/392`）。
+                 "pangu_part2_test",
                  # LVM 的性能护栏（`docs/226` §2.2）：绝对天花板 + 只判符号，外加"账上真有这张表"。
                  # ⚠ 挂在独占那一片之外：它跑 T0 的重的那份（~7s），但**不写仓库共享位置**。
                  "lvm_perf_test",
@@ -588,6 +590,7 @@ SHARD_COST = {
     "pangu_genesis_test": 8.0,
     "epistemic_substrate_test": 10.0,
     "pangu_hw_test": 15.0,
+    "pangu_part2_test": 15.0,
     "lvm_mirror_t2_test": 60.0,
     "potato_cross": 0.0,
     "potato_test": 9.5,

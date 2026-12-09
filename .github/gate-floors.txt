@@ -122,6 +122,7 @@ ol_probe_test 10
 pangu_genesis_test 10
 epistemic_substrate_test 12
 pangu_hw_test 16
+pangu_part2_test 22
 lvm_perf_test 3
 loment_invariant_test 2
 loment_caps_test 11

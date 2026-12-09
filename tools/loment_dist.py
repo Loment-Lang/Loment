@@ -127,6 +127,10 @@ ICON = "editors/loment.ico"
 #: 安装界面正中那个**圆角方形标**。不新画一张图：`editors/loment.ico` 的 7 帧全是 PNG，
 #: 取最大的那帧直接当图片用 —— 于是 logo 只有**一个真源**，安装器也不必自带解码器。
 LOGO_NAME = "loment-logo.png"
+#: 新一代原生视觉安装器（独立项目 `Lomentinstaller`，Rust + 系统 WebView2，纸墨边界美学）。
+#: 构建存在时自动打进 Windows 包与自解压 `setup.exe`，双击优先启动它；缺失时优雅回退到
+#: 同样完成纸墨美学重做的 `welcome.ps1`。
+INSTALLER_EXE_NAME = "Lomentinstaller.exe"
 LICENSES = ("LICENSE-MIT", "LICENSE-APACHE")
 # 随包的 agent skill 套件 —— 装完 Loment, AI agent 读入口就会写 Loment。
 # **自足**: 入口 + 六个专题（语法速查/Tur/陷阱/安全/运行时/FFI/工具链）都在
@@ -2478,13 +2482,16 @@ if not exist "%PS%" (
 set PSARGS=
 if exist "%HERE%payload.zip" set PSARGS=-PayloadZip "%HERE%payload.zip"
 
-rem Two faces, one installer. **No arguments = a double-click** -> the window (welcome.ps1),
-rem which drives install.ps1 and shows what it says. **Any argument = a script** -> the plain
-rem console path this file always had: CI, -DryRun, -Prefix, -Uninstall all land there, so
-rem nothing that parses this output (or checks a Windows-only criterion) changes behaviour.
-rem 2026-10-12: a double-click used to do *exactly* the right thing and show none of it -- the
-rem console is not visible in that launch, so "it worked" and "it did nothing" looked the same.
+rem Two faces, one installer. **No arguments = a double-click** -> Lomentinstaller.exe
+rem (or welcome.ps1 fallback), which drives install.ps1 and shows what it says.
+rem **Any argument = a script** -> the plain console path this file always had: CI,
+rem -DryRun, -Prefix, -Uninstall all land there, so nothing that parses this output
+rem (or checks a Windows-only criterion) changes behaviour.
 if not "%~1"=="" goto console
+if exist "%HERE%Lomentinstaller.exe" (
+  "%HERE%Lomentinstaller.exe" -InstallPs1 "%HERE%install.ps1" -Display "Loment @DISPLAY@" %PSARGS%
+  if not "%ERRORLEVEL%"=="9009" exit /b %ERRORLEVEL%
+)
 if not exist "%HERE%welcome.ps1" goto console
 "%PS%" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERE%welcome.ps1" %PSARGS%
 exit /b %ERRORLEVEL%
@@ -2525,7 +2532,7 @@ if "%~1"=="" (
 #: 不然窗口就只是一张图。
 #: `-AutoRun` 自动按下 Install、装完自己关 —— 判据靠它把「窗口这条路」真跑一遍，
 #: 不然窗口就只是一张图。
-WELCOME_PS1 = r'''# welcome.ps1 - Loment setup, the visible half.
+WELCOME_PS1 = r'''# welcome.ps1 - Lomentinstaller fallback UI (Paper & Ink Boundary aesthetic).
 #
 # ASCII only (PS 5.1 reads a BOM-less .ps1 as ANSI -- same rule as install.ps1).
 # It installs nothing itself: it drives install.ps1 and shows what install.ps1 says.
@@ -2559,9 +2566,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-# Must come before the first control exists. Without it the controls render in the classic
-# theme and -- the one that bit on 2026-10-12 -- a Marquee ProgressBar draws as an EMPTY
-# bar: the install was running while the window looked like nothing was happening.
+# Must come before the first control exists so modern visual styles apply.
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -2571,32 +2576,41 @@ if ($Prefix -eq '') { $Prefix = Join-Path $env:LOCALAPPDATA 'Loment' }
 
 $VERSION = $Display
 
-$PAPER = [System.Drawing.Color]::FromArgb(246, 247, 249)
-$CARD = [System.Drawing.Color]::White
-$INK = [System.Drawing.Color]::FromArgb(28, 32, 36)
-$MUTE = [System.Drawing.Color]::FromArgb(122, 130, 140)
-$EDGE = [System.Drawing.Color]::FromArgb(226, 229, 234)
-$BLUE = [System.Drawing.Color]::FromArgb(79, 107, 224)
-$BLUE_DK = [System.Drawing.Color]::FromArgb(64, 88, 196)
+# Official Loment Paper & Ink Boundary tokens (matching Loment-Site & Lomentinstaller)
+$PAPER    = [System.Drawing.Color]::FromArgb(255, 255, 255)
+$WASH     = [System.Drawing.Color]::FromArgb(247, 249, 252)
+$INK      = [System.Drawing.Color]::FromArgb(29, 39, 51)
+$INK2     = [System.Drawing.Color]::FromArgb(85, 96, 111)
+$FAINT    = [System.Drawing.Color]::FromArgb(136, 145, 160)
+$LINE     = [System.Drawing.Color]::FromArgb(227, 232, 239)
+$LINE2    = [System.Drawing.Color]::FromArgb(203, 212, 224)
+$BLUE     = [System.Drawing.Color]::FromArgb(47, 75, 255)
+$BLUE_DK  = [System.Drawing.Color]::FromArgb(27, 52, 214)
+$BLUE_LT  = [System.Drawing.Color]::FromArgb(238, 241, 255)
+$OK_COL   = [System.Drawing.Color]::FromArgb(19, 122, 75)
+$OK_BG    = [System.Drawing.Color]::FromArgb(236, 249, 242)
+$ERR_COL  = [System.Drawing.Color]::FromArgb(198, 62, 44)
+$ERR_BG   = [System.Drawing.Color]::FromArgb(254, 242, 240)
 
-# ---- rounded-corner helpers: every box in this program goes through these
-function New-RoundPath([int]$w, [int]$h, [int]$r) {
+function New-RoundPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
     if ($r -lt 1) { $r = 1 }
     $d = $r * 2
-    $p.AddArc(0, 0, $d, $d, 180, 90)
-    $p.AddArc($w - $d, 0, $d, $d, 270, 90)
-    $p.AddArc($w - $d, $h - $d, $d, $d, 0, 90)
-    $p.AddArc(0, $h - $d, $d, $d, 90, 90)
+    $p.AddArc($x, $y, $d, $d, 180, 90)
+    $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+    $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+    $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
     $p.CloseFigure()
     return $p
 }
+
 function Set-Round($ctl, [int]$r) {
     $w = $ctl.Width; $h = $ctl.Height
     if ($w -lt 2 -or $h -lt 2) { return }
-    $path = New-RoundPath $w $h $r
+    $path = New-RoundPath 0 0 $w $h $r
     $ctl.Region = New-Object System.Drawing.Region($path)
 }
+
 function New-FlatButton([string]$text, [int]$w, [int]$h, $back, $fore, [int]$r) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text
@@ -2605,35 +2619,40 @@ function New-FlatButton([string]$text, [int]$w, [int]$h, $back, $fore, [int]$r) 
     $b.FlatAppearance.BorderSize = 0
     $b.BackColor = $back
     $b.ForeColor = $fore
-    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
+    $b.Font = New-Object System.Drawing.Font('Segoe UI', 9.5, [System.Drawing.FontStyle]::Bold)
     $b.Cursor = 'Hand'
     Set-Round $b $r
     return $b
 }
+
 function New-Badge([bool]$ok) {
     # Drawn, not a character: the file is ASCII, so a check mark cannot be a literal here.
-    $s = 54
+    $s = 48
     $bmp = New-Object System.Drawing.Bitmap($s, $s)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'
-    $col = if ($ok) { [System.Drawing.Color]::FromArgb(38, 150, 88) } else { [System.Drawing.Color]::FromArgb(198, 62, 44) }
-    $br = New-Object System.Drawing.SolidBrush($col)
-    $g.FillEllipse($br, 0, 0, ($s - 2), ($s - 2))
-    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 5)
+    $bg = if ($ok) { $OK_BG } else { $ERR_BG }
+    $fg = if ($ok) { $OK_COL } else { $ERR_COL }
+    $br = New-Object System.Drawing.SolidBrush($bg)
+    $g.FillEllipse($br, 2, 2, ($s - 5), ($s - 5))
+    $ring = New-Object System.Drawing.Pen($fg, 1.8)
+    $g.DrawEllipse($ring, 2, 2, ($s - 5), ($s - 5))
+    $pen = New-Object System.Drawing.Pen($fg, 3.2)
     $pen.StartCap = 'Round'
     $pen.EndCap = 'Round'
+    $pen.LineJoin = 'Round'
     if ($ok) {
         $pts = @(
-            (New-Object System.Drawing.Point -ArgumentList @(14, 28)),
-            (New-Object System.Drawing.Point -ArgumentList @(23, 37)),
-            (New-Object System.Drawing.Point -ArgumentList @(40, 17))
+            (New-Object System.Drawing.Point -ArgumentList @(14, 24)),
+            (New-Object System.Drawing.Point -ArgumentList @(21, 31)),
+            (New-Object System.Drawing.Point -ArgumentList @(34, 17))
         )
         $g.DrawLines($pen, $pts)
     } else {
-        $g.DrawLine($pen, 17, 17, 37, 37)
-        $g.DrawLine($pen, 37, 17, 17, 37)
+        $g.DrawLine($pen, 16, 16, 32, 32)
+        $g.DrawLine($pen, 32, 16, 16, 32)
     }
-    $g.Dispose()
+    $ring.Dispose(); $pen.Dispose(); $br.Dispose(); $g.Dispose()
     $pb = New-Object System.Windows.Forms.PictureBox
     $pb.Image = $bmp
     $pb.Size = New-Object System.Drawing.Size($s, $s)
@@ -2643,55 +2662,68 @@ function New-Badge([bool]$ok) {
 
 $logo = $null
 if (Test-Path -LiteralPath $LogoPath) {
-
-    try {
-        $logo = [System.Drawing.Image]::FromFile($LogoPath)
-    } catch { $logo = $null }
+    try { $logo = [System.Drawing.Image]::FromFile($LogoPath) } catch { $logo = $null }
 }
 
-# ---------------------------------------------------------------- splash
+# ---------------------------------------------------------------- splash (Paper & Ink Boundary)
 
-$SW = 520; $SH = 340; $SR = 22
+$SW = 540; $SH = 360; $SR = 18
 $splash = New-Object System.Windows.Forms.Form
 $splash.FormBorderStyle = 'None'
 $splash.StartPosition = 'CenterScreen'
 $splash.ClientSize = New-Object System.Drawing.Size($SW, $SH)
-$splash.BackColor = $CARD
-$splash.Text = $VERSION
+$splash.BackColor = $PAPER
+$splash.Text = $VERSION + ' - Lomentinstaller'
 $splash.Opacity = 0.0
-$splash.Region = New-Object System.Drawing.Region((New-RoundPath $SW $SH $SR))
+$splash.Region = New-Object System.Drawing.Region((New-RoundPath 0 0 $SW $SH $SR))
+
+$splash.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = 'AntiAlias'
+        $bPen = New-Object System.Drawing.Pen($LINE2, 1.5)
+        $g.DrawPath($bPen, (New-RoundPath 1 1 ($SW - 3) ($SH - 3) ($SR - 1)))
+        $cx = [int](($SW - 104) / 2)
+        $cy = 58
+        $dashPen = New-Object System.Drawing.Pen($LINE2, 1.2)
+        $dashPen.DashPattern = @(4, 4)
+        $g.DrawPath($dashPen, (New-RoundPath ($cx - 8) ($cy - 8) 120 120 24))
+        $solidPen = New-Object System.Drawing.Pen($BLUE, 1.6)
+        $g.DrawPath($solidPen, (New-RoundPath $cx $cy 104 104 20))
+        $bPen.Dispose(); $dashPen.Dispose(); $solidPen.Dispose()
+    })
 
 if ($logo -ne $null) {
     $pic = New-Object System.Windows.Forms.PictureBox
     $pic.Image = $logo
     $pic.SizeMode = 'Zoom'
     $pic.BackColor = [System.Drawing.Color]::Transparent
-    $pic.Size = New-Object System.Drawing.Size(132, 132)
-    $pic.Location = New-Object System.Drawing.Point -ArgumentList @(([int](($SW - 132) / 2)), 56)
+    $pic.Size = New-Object System.Drawing.Size(74, 74)
+    $pic.Location = New-Object System.Drawing.Point -ArgumentList @(([int](($SW - 74) / 2)), 73)
     $splash.Controls.Add($pic)
-    $y = 206
+    $y = 198
 } else {
-    $y = 130
+    $y = 138
 }
 
 $title = New-Object System.Windows.Forms.Label
-$title.Text = 'Welcome to Loment'
-$title.Font = New-Object System.Drawing.Font('Segoe UI', 20)
+$title.Text = 'Loment'
+$title.Font = New-Object System.Drawing.Font('Georgia', 23, [System.Drawing.FontStyle]::Bold)
 $title.ForeColor = $INK
 $title.BackColor = [System.Drawing.Color]::Transparent
 $title.TextAlign = 'MiddleCenter'
-$title.Size = New-Object System.Drawing.Size($SW, 40)
+$title.Size = New-Object System.Drawing.Size($SW, 42)
 $title.Location = New-Object System.Drawing.Point -ArgumentList @(0, $y)
 $splash.Controls.Add($title)
 
 $sub = New-Object System.Windows.Forms.Label
-$sub.Text = $VERSION + '  -  a systems programming language'
-$sub.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
-$sub.ForeColor = $MUTE
+$sub.Text = 'LOMENTINSTALLER  -  ' + $VERSION
+$sub.Font = New-Object System.Drawing.Font('Consolas', 9.5)
+$sub.ForeColor = $FAINT
 $sub.BackColor = [System.Drawing.Color]::Transparent
 $sub.TextAlign = 'MiddleCenter'
 $sub.Size = New-Object System.Drawing.Size($SW, 22)
-$sub.Location = New-Object System.Drawing.Point -ArgumentList @(0, ($y + 44))
+$sub.Location = New-Object System.Drawing.Point -ArgumentList @(0, ($y + 46))
 $splash.Controls.Add($sub)
 
 if ($Screenshot -ne '') {
@@ -2714,16 +2746,16 @@ $timer.Interval = 16
 $timer.Add_Tick({
         $op = $splash.Opacity
         if ($state.step -eq 0) {
-            $op += 0.06
+            $op += 0.08
             if ($op -ge 1.0) { $op = 1.0; $state.step = 1 }
             $splash.Opacity = $op
         } elseif ($state.step -eq 1) {
             $state.step = 2
         } elseif ($state.step -eq 2) {
             $state.hold++
-            if ($state.hold -gt (14 + [int]($HoldMs / 16))) { $state.step = 3 }
+            if ($state.hold -gt (12 + [int]($HoldMs / 16))) { $state.step = 3 }
         } else {
-            $op -= 0.08
+            $op -= 0.09
             if ($op -le 0.0) { $splash.Opacity = 0.0; $timer.Stop(); $splash.Close() }
             $splash.Opacity = $op
         }
@@ -2733,24 +2765,23 @@ $timer.Start()
 while ($splash.Visible) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 8 }
 $timer.Dispose()
 
-# ---------------------------------------------------------------- wizard
+# ---------------------------------------------------------------- wizard (Editorial Two-Column)
 
-$WW = 640; $WH = 452; $WR = 16
+$WW = 760; $WH = 500; $WR = 14; $RAILW = 210
 $win = New-Object System.Windows.Forms.Form
-$win.Text = $VERSION + ' Setup'
+$win.Text = $VERSION + ' - Lomentinstaller'
 $win.FormBorderStyle = 'None'
 $win.StartPosition = 'CenterScreen'
 $win.ClientSize = New-Object System.Drawing.Size($WW, $WH)
 $win.BackColor = $PAPER
 $win.Opacity = 0.0
-$win.Region = New-Object System.Drawing.Region((New-RoundPath $WW $WH $WR))
+$win.Region = New-Object System.Drawing.Region((New-RoundPath 0 0 $WW $WH $WR))
 try {
     if (Test-Path -LiteralPath (Join-Path $ScriptDir 'bin\loment.ico')) {
         $win.Icon = New-Object System.Drawing.Icon((Join-Path $ScriptDir 'bin\loment.ico'))
     }
 } catch { }
 
-# a borderless window has to be draggable by hand: the header is the handle
 Add-Type -Namespace Native -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool ReleaseCapture();
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, IntPtr lp);
@@ -2765,167 +2796,333 @@ function Enable-Drag($ctl) {
         })
 }
 
+$script:page = 1
+$script:ui = $null
+
+$win.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = 'AntiAlias'
+        $pBorder = New-Object System.Drawing.Pen($LINE2, 1.5)
+        $g.DrawPath($pBorder, (New-RoundPath 1 1 ($WW - 3) ($WH - 3) ($WR - 1)))
+        $pBorder.Dispose()
+    })
+
+$rail = New-Object System.Windows.Forms.Panel
+$rail.Size = New-Object System.Drawing.Size($RAILW, $WH)
+$rail.Location = New-Object System.Drawing.Point(0, 0)
+$rail.BackColor = $WASH
+Enable-Drag $rail
+$win.Controls.Add($rail)
+
+$rail.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics
+        $g.SmoothingMode = 'AntiAlias'
+        $sep = New-Object System.Drawing.Pen($LINE, 1)
+        $g.DrawLine($sep, ($RAILW - 1), 0, ($RAILW - 1), $WH)
+        $specPen = New-Object System.Drawing.Pen($LINE2, 1)
+        $specBr = New-Object System.Drawing.SolidBrush($PAPER)
+        $sp = New-RoundPath 16 ($WH - 104) ($RAILW - 32) 76 6
+        $g.FillPath($specBr, $sp)
+        $g.DrawPath($specPen, $sp)
+        $sep.Dispose(); $specPen.Dispose(); $specBr.Dispose()
+    })
+
+if ($logo -ne $null) {
+    $rp = New-Object System.Windows.Forms.PictureBox
+    $rp.Image = $logo
+    $rp.SizeMode = 'Zoom'
+    $rp.BackColor = [System.Drawing.Color]::Transparent
+    $rp.Size = New-Object System.Drawing.Size(32, 32)
+    $rp.Location = New-Object System.Drawing.Point(18, 22)
+    $rail.Controls.Add($rp)
+    Enable-Drag $rp
+}
+
+$rBrand = New-Object System.Windows.Forms.Label
+$rBrand.Text = 'Loment'
+$rBrand.Font = New-Object System.Drawing.Font('Georgia', 14, [System.Drawing.FontStyle]::Bold)
+$rBrand.ForeColor = $INK
+$rBrand.BackColor = [System.Drawing.Color]::Transparent
+$rBrand.Size = New-Object System.Drawing.Size(130, 24)
+$rBrand.Location = New-Object System.Drawing.Point(58, 19)
+$rail.Controls.Add($rBrand)
+Enable-Drag $rBrand
+
+$rSub = New-Object System.Windows.Forms.Label
+$rSub.Text = 'Lomentinstaller'
+$rSub.Font = New-Object System.Drawing.Font('Consolas', 8.2)
+$rSub.ForeColor = $FAINT
+$rSub.BackColor = [System.Drawing.Color]::Transparent
+$rSub.Size = New-Object System.Drawing.Size(130, 16)
+$rSub.Location = New-Object System.Drawing.Point(59, 42)
+$rail.Controls.Add($rSub)
+Enable-Drag $rSub
+
+$rVer = New-Object System.Windows.Forms.Label
+$rVer.Text = ' ' + $VERSION + '  |  x64 PE '
+$rVer.Font = New-Object System.Drawing.Font('Consolas', 8)
+$rVer.ForeColor = $BLUE
+$rVer.BackColor = $BLUE_LT
+$rVer.Size = New-Object System.Drawing.Size(174, 22)
+$rVer.TextAlign = 'MiddleCenter'
+$rVer.Location = New-Object System.Drawing.Point(18, 70)
+Set-Round $rVer 5
+$rail.Controls.Add($rVer)
+
+$stepLabels = @()
+$stepNames = @('01  Configure', '02  Verify && Deploy', '03  Receipt')
+for ($i = 0; $i -lt 3; $i++) {
+    $sl = New-Object System.Windows.Forms.Label
+    $sl.Text = $stepNames[$i]
+    $sl.Font = New-Object System.Drawing.Font('Segoe UI', 9.5, [System.Drawing.FontStyle]::Bold)
+    $sl.ForeColor = if ($i -eq 0) { $BLUE } else { $FAINT }
+    $sl.BackColor = if ($i -eq 0) { $PAPER } else { [System.Drawing.Color]::Transparent }
+    $sl.TextAlign = 'MiddleLeft'
+    $sl.Padding = New-Object System.Windows.Forms.Padding(12, 0, 0, 0)
+    $sl.Size = New-Object System.Drawing.Size(174, 34)
+    $sl.Location = New-Object System.Drawing.Point -ArgumentList @(18, (118 + $i * 44))
+    Set-Round $sl 6
+    $rail.Controls.Add($sl)
+    $stepLabels += $sl
+}
+
+function Update-RailSteps([int]$activeIdx) {
+    for ($i = 0; $i -lt 3; $i++) {
+        if ($i -lt $activeIdx) {
+            $stepLabels[$i].ForeColor = $OK_COL
+            $stepLabels[$i].BackColor = [System.Drawing.Color]::Transparent
+        } elseif ($i -eq $activeIdx) {
+            $stepLabels[$i].ForeColor = $BLUE
+            $stepLabels[$i].BackColor = $PAPER
+        } else {
+            $stepLabels[$i].ForeColor = $FAINT
+            $stepLabels[$i].BackColor = [System.Drawing.Color]::Transparent
+        }
+    }
+}
+
+$specTxt = New-Object System.Windows.Forms.Label
+$specTxt.Text = "TARGET     Windows x64`r`nDEPS       None (Native)`r`nINTEGRITY  SHA-256"
+$specTxt.Font = New-Object System.Drawing.Font('Consolas', 7.8)
+$specTxt.ForeColor = $INK2
+$specTxt.BackColor = $PAPER
+$specTxt.Size = New-Object System.Drawing.Size(158, 56)
+$specTxt.Location = New-Object System.Drawing.Point -ArgumentList @(26, ($WH - 94))
+$rail.Controls.Add($specTxt)
+
+$STX = $RAILW
+$STW = $WW - $RAILW
+
 $head = New-Object System.Windows.Forms.Panel
-$head.Size = New-Object System.Drawing.Size($WW, 62)
-$head.Location = New-Object System.Drawing.Point(0, 0)
-$head.BackColor = $CARD
-$head.Region = New-Object System.Drawing.Region((New-RoundPath $WW 62 16))
+$head.Size = New-Object System.Drawing.Size($STW, 48)
+$head.Location = New-Object System.Drawing.Point($STX, 0)
+$head.BackColor = $PAPER
 Enable-Drag $head
 $win.Controls.Add($head)
 
-if ($logo -ne $null) {
-    $hp = New-Object System.Windows.Forms.PictureBox
-    $hp.Image = $logo
-    $hp.SizeMode = 'Zoom'
-    $hp.BackColor = [System.Drawing.Color]::Transparent
-    $hp.Size = New-Object System.Drawing.Size(30, 30)
-    $hp.Location = New-Object System.Drawing.Point(22, 16)
-    $head.Controls.Add($hp)
-    Enable-Drag $hp
-}
+$head.Add_Paint({
+        param($s, $e)
+        $p = New-Object System.Drawing.Pen($LINE, 1)
+        $e.Graphics.DrawLine($p, 0, 47, $STW, 47)
+        $p.Dispose()
+    })
 
-$ht = New-Object System.Windows.Forms.Label
-$ht.Text = $VERSION + ' Setup'
-$ht.Font = New-Object System.Drawing.Font('Segoe UI', 12)
-$ht.ForeColor = $INK
-$ht.BackColor = [System.Drawing.Color]::Transparent
-$ht.Size = New-Object System.Drawing.Size(420, 30)
-$ht.Location = New-Object System.Drawing.Point(62, 16)
-$head.Controls.Add($ht)
-Enable-Drag $ht
+$hTag = New-Object System.Windows.Forms.Label
+$hTag.Text = 'OFFLINE BUNDLE  -  SHA256SUMS VERIFIED'
+$hTag.Font = New-Object System.Drawing.Font('Consolas', 8)
+$hTag.ForeColor = $OK_COL
+$hTag.BackColor = $OK_BG
+$hTag.TextAlign = 'MiddleCenter'
+$hTag.Size = New-Object System.Drawing.Size(256, 22)
+$hTag.Location = New-Object System.Drawing.Point(24, 13)
+Set-Round $hTag 11
+$head.Controls.Add($hTag)
+Enable-Drag $hTag
 
-$btnX = New-FlatButton 'x' 34 30 $CARD $MUTE 10
-$btnX.Location = New-Object System.Drawing.Point -ArgumentList @(($WW - 48), 16)
+$btnX = New-FlatButton 'x' 32 28 $PAPER $INK2 6
+$btnX.Location = New-Object System.Drawing.Point -ArgumentList @(($STW - 44), 10)
 $btnX.Add_Click({ $win.Close() })
 $head.Controls.Add($btnX)
 
 $body = New-Object System.Windows.Forms.Panel
-$body.Size = New-Object System.Drawing.Size(($WW - 48), ($WH - 62 - 92))
-$body.Location = New-Object System.Drawing.Point(24, 74)
-$body.BackColor = $CARD
-$body.Region = New-Object System.Drawing.Region((New-RoundPath ($WW - 48) ($WH - 62 - 92) 12))
+$body.Size = New-Object System.Drawing.Size($STW, ($WH - 48 - 60))
+$body.Location = New-Object System.Drawing.Point($STX, 48)
+$body.BackColor = $PAPER
 $win.Controls.Add($body)
 
 $foot = New-Object System.Windows.Forms.Panel
-$foot.Size = New-Object System.Drawing.Size($WW, 68)
-$foot.Location = New-Object System.Drawing.Point(0, ($WH - 68))
-$foot.BackColor = [System.Drawing.Color]::Transparent
+$foot.Size = New-Object System.Drawing.Size($STW, 60)
+$foot.Location = New-Object System.Drawing.Point -ArgumentList @($STX, ($WH - 60))
+$foot.BackColor = $PAPER
 $win.Controls.Add($foot)
 
-$btnInstall = New-FlatButton 'Install' 118 34 $BLUE ([System.Drawing.Color]::White) 10
-$btnInstall.Location = New-Object System.Drawing.Point -ArgumentList @(($WW - 24 - 118), 18)
+$foot.Add_Paint({
+        param($s, $e)
+        $p = New-Object System.Drawing.Pen($LINE, 1)
+        $e.Graphics.DrawLine($p, 0, 0, $STW, 0)
+        $p.Dispose()
+    })
+
+$footNote = New-Object System.Windows.Forms.Label
+$footNote.Text = 'MIT OR Apache-2.0'
+$footNote.Font = New-Object System.Drawing.Font('Consolas', 8.2)
+$footNote.ForeColor = $FAINT
+$footNote.BackColor = [System.Drawing.Color]::Transparent
+$footNote.Size = New-Object System.Drawing.Size(180, 24)
+$footNote.Location = New-Object System.Drawing.Point(26, 20)
+$foot.Controls.Add($footNote)
+
+$btnInstall = New-FlatButton 'Install Loment' 138 34 $BLUE $PAPER 6
+$btnInstall.Location = New-Object System.Drawing.Point -ArgumentList @(($STW - 26 - 138), 13)
 $foot.Controls.Add($btnInstall)
 
-$btnBack = New-FlatButton 'Back' 92 34 $CARD $INK 10
-$btnBack.Location = New-Object System.Drawing.Point -ArgumentList @(($WW - 24 - 118 - 10 - 92), 18)
-$btnBack.Enabled = $false
-$foot.Controls.Add($btnBack)
-
-$btnCancel = New-FlatButton 'Cancel' 92 34 $CARD $MUTE 10
-$btnCancel.Location = New-Object System.Drawing.Point -ArgumentList @(($WW - 24 - 118 - 10 - 92 - 10 - 92), 18)
+$btnCancel = New-FlatButton 'Cancel' 86 34 $WASH $INK2 6
+$btnCancel.Location = New-Object System.Drawing.Point -ArgumentList @(($STW - 26 - 138 - 10 - 86), 13)
 $foot.Controls.Add($btnCancel)
 
-# ---- page 1: what and where
+# ---- page 1: Configure (Paper & Ink Boundary)
+$eyebrow1 = New-Object System.Windows.Forms.Label
+$eyebrow1.Text = '01 / CONFIGURE'
+$eyebrow1.Font = New-Object System.Drawing.Font('Consolas', 8.5, [System.Drawing.FontStyle]::Bold)
+$eyebrow1.ForeColor = $BLUE
+$eyebrow1.BackColor = [System.Drawing.Color]::Transparent
+$eyebrow1.Size = New-Object System.Drawing.Size(240, 18)
+$eyebrow1.Location = New-Object System.Drawing.Point(26, 20)
+$body.Controls.Add($eyebrow1)
+
+$hdr1 = New-Object System.Windows.Forms.Label
+$hdr1.Text = 'Install ' + $VERSION
+$hdr1.Font = New-Object System.Drawing.Font('Georgia', 17, [System.Drawing.FontStyle]::Bold)
+$hdr1.ForeColor = $INK
+$hdr1.BackColor = [System.Drawing.Color]::Transparent
+$hdr1.Size = New-Object System.Drawing.Size(480, 32)
+$hdr1.Location = New-Object System.Drawing.Point(24, 38)
+$body.Controls.Add($hdr1)
+
+$lede1 = New-Object System.Windows.Forms.Label
+$lede1.Text = 'Native PE binaries and standard library. No Python, no clang, no WSL.'
+$lede1.Font = New-Object System.Drawing.Font('Segoe UI', 9.2)
+$lede1.ForeColor = $INK2
+$lede1.BackColor = [System.Drawing.Color]::Transparent
+$lede1.Size = New-Object System.Drawing.Size(496, 22)
+$lede1.Location = New-Object System.Drawing.Point(26, 72)
+$body.Controls.Add($lede1)
+
 $lblTo = New-Object System.Windows.Forms.Label
-$lblTo.Text = 'Install Loment to'
-$lblTo.Font = New-Object System.Drawing.Font('Segoe UI', 10.5)
+$lblTo.Text = 'Install location'
+$lblTo.Font = New-Object System.Drawing.Font('Segoe UI', 9.2, [System.Drawing.FontStyle]::Bold)
 $lblTo.ForeColor = $INK
 $lblTo.BackColor = [System.Drawing.Color]::Transparent
-$lblTo.Size = New-Object System.Drawing.Size(240, 24)
-$lblTo.Location = New-Object System.Drawing.Point(28, 26)
+$lblTo.Size = New-Object System.Drawing.Size(200, 20)
+$lblTo.Location = New-Object System.Drawing.Point(26, 108)
 $body.Controls.Add($lblTo)
 
 $txtPrefix = New-Object System.Windows.Forms.TextBox
 $txtPrefix.Text = $Prefix
-$txtPrefix.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$txtPrefix.Font = New-Object System.Drawing.Font('Consolas', 9.5)
 $txtPrefix.BorderStyle = 'FixedSingle'
-$txtPrefix.Size = New-Object System.Drawing.Size(430, 26)
-$txtPrefix.Location = New-Object System.Drawing.Point(28, 54)
+$txtPrefix.BackColor = $WASH
+$txtPrefix.ForeColor = $INK
+$txtPrefix.Size = New-Object System.Drawing.Size(392, 26)
+$txtPrefix.Location = New-Object System.Drawing.Point(26, 132)
 $body.Controls.Add($txtPrefix)
 
-$btnBrowse = New-FlatButton 'Change...' 106 28 ([System.Drawing.Color]::FromArgb(237, 240, 245)) $INK 8
-$btnBrowse.Location = New-Object System.Drawing.Point(468, 53)
+$btnBrowse = New-FlatButton 'Browse...' 96 26 $WASH $INK 5
+$btnBrowse.Location = New-Object System.Drawing.Point(426, 132)
 $body.Controls.Add($btnBrowse)
 
 $chkPath = New-Object System.Windows.Forms.CheckBox
-$chkPath.Text = 'Add Loment to PATH'
+$chkPath.Text = 'Add Loment bin\ to User PATH (no administrator required)'
 $chkPath.Checked = -not $NoPath
-$chkPath.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
+$chkPath.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
 $chkPath.ForeColor = $INK
 $chkPath.BackColor = [System.Drawing.Color]::Transparent
-$chkPath.Size = New-Object System.Drawing.Size(320, 24)
-$chkPath.Location = New-Object System.Drawing.Point(28, 104)
+$chkPath.Size = New-Object System.Drawing.Size(480, 26)
+$chkPath.Location = New-Object System.Drawing.Point(26, 180)
 $body.Controls.Add($chkPath)
 
 $chkType = New-Object System.Windows.Forms.CheckBox
-$chkType.Text = 'Open .lomt and .lom files with Loment'
+$chkType.Text = 'Associate .lomt, .lom and .lomp files with Loment'
 $chkType.Checked = -not $NoFileType
-$chkType.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
+$chkType.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
 $chkType.ForeColor = $INK
 $chkType.BackColor = [System.Drawing.Color]::Transparent
-$chkType.Size = New-Object System.Drawing.Size(400, 24)
-$chkType.Location = New-Object System.Drawing.Point(28, 132)
+$chkType.Size = New-Object System.Drawing.Size(480, 26)
+$chkType.Location = New-Object System.Drawing.Point(26, 214)
 $body.Controls.Add($chkType)
 
 $chkSkill = New-Object System.Windows.Forms.CheckBox
-$chkSkill.Text = 'Install the agent guide (SKILL.md)'
+$chkSkill.Text = 'Install AI Agent Guides (LomentSkill + lompi SKILL.md)'
 $chkSkill.Checked = -not $NoSkill
-$chkSkill.Font = New-Object System.Drawing.Font('Segoe UI', 9.75)
+$chkSkill.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
 $chkSkill.ForeColor = $INK
 $chkSkill.BackColor = [System.Drawing.Color]::Transparent
-$chkSkill.Size = New-Object System.Drawing.Size(400, 24)
-$chkSkill.Location = New-Object System.Drawing.Point(28, 160)
+$chkSkill.Size = New-Object System.Drawing.Size(480, 26)
+$chkSkill.Location = New-Object System.Drawing.Point(26, 248)
 $body.Controls.Add($chkSkill)
 
 $note = New-Object System.Windows.Forms.Label
-$note.Text = 'No Python, no clang, no WSL - native binaries and the standard library.'
-$note.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$note.ForeColor = $MUTE
-$note.BackColor = [System.Drawing.Color]::Transparent
-$note.Size = New-Object System.Drawing.Size(540, 22)
-$note.Location = New-Object System.Drawing.Point(28, 200)
+$note.Text = 'SHA256SUMS is verified before writing a single file to disk.'
+$note.Font = New-Object System.Drawing.Font('Consolas', 8.2)
+$note.ForeColor = $FAINT
+$note.BackColor = $WASH
+$note.TextAlign = 'MiddleLeft'
+$note.Padding = New-Object System.Windows.Forms.Padding(10, 0, 0, 0)
+$note.Size = New-Object System.Drawing.Size(496, 32)
+$note.Location = New-Object System.Drawing.Point(26, 298)
+Set-Round $note 6
 $body.Controls.Add($note)
-
-$script:page = 1
-$script:ui = $null
 
 function Show-ProgressPage {
     $body.Controls.Clear()
+    Update-RailSteps 1
+
+    $eb = New-Object System.Windows.Forms.Label
+    $eb.Text = '02 / VERIFY && DEPLOY'
+    $eb.Font = New-Object System.Drawing.Font('Consolas', 8.5, [System.Drawing.FontStyle]::Bold)
+    $eb.ForeColor = $BLUE
+    $eb.BackColor = [System.Drawing.Color]::Transparent
+    $eb.Size = New-Object System.Drawing.Size(260, 18)
+    $eb.Location = New-Object System.Drawing.Point(26, 20)
+    $body.Controls.Add($eb)
+
     $l = New-Object System.Windows.Forms.Label
-    $l.Text = 'Installing'
-    $l.Font = New-Object System.Drawing.Font('Segoe UI', 10.5)
+    $l.Text = 'Verifying and deploying...'
+    $l.Font = New-Object System.Drawing.Font('Georgia', 16, [System.Drawing.FontStyle]::Bold)
     $l.ForeColor = $INK
     $l.BackColor = [System.Drawing.Color]::Transparent
-    $l.Size = New-Object System.Drawing.Size(200, 24)
-    $l.Location = New-Object System.Drawing.Point(28, 24)
+    $l.Size = New-Object System.Drawing.Size(480, 30)
+    $l.Location = New-Object System.Drawing.Point(24, 38)
     $body.Controls.Add($l)
 
     $bar = New-Object System.Windows.Forms.ProgressBar
     $bar.Style = 'Marquee'
     $bar.MarqueeAnimationSpeed = 24
-    $bar.Size = New-Object System.Drawing.Size(($WW - 48 - 56), 12)
-    $bar.Location = New-Object System.Drawing.Point(28, 54)
+    $bar.Size = New-Object System.Drawing.Size(496, 10)
+    $bar.Location = New-Object System.Drawing.Point(26, 78)
     $body.Controls.Add($bar)
 
     $log = New-Object System.Windows.Forms.TextBox
     $log.Multiline = $true
     $log.ReadOnly = $true
     $log.ScrollBars = 'Vertical'
-    $log.BorderStyle = 'None'
+    $log.BorderStyle = 'FixedSingle'
     $log.Font = New-Object System.Drawing.Font('Consolas', 8.5)
-    $log.BackColor = $PAPER
-    $log.ForeColor = [System.Drawing.Color]::FromArgb(70, 76, 84)
-    $log.Size = New-Object System.Drawing.Size(($WW - 48 - 56), 178)
-    $log.Location = New-Object System.Drawing.Point(28, 78)
+    $log.BackColor = $WASH
+    $log.ForeColor = $INK2
+    $log.Size = New-Object System.Drawing.Size(496, 268)
+    $log.Location = New-Object System.Drawing.Point(26, 100)
     $body.Controls.Add($log)
-    return @{ bar = $bar; log = $log; title = $l }
+    return @{ bar = $bar; log = $log; title = $l; eyebrow = $eb }
 }
 
 function Fade-In {
-    for ($i = 0; $i -le 14; $i++) {
-        $win.Opacity = $i / 14.0
+    for ($i = 0; $i -le 12; $i++) {
+        $win.Opacity = $i / 12.0
         [System.Windows.Forms.Application]::DoEvents()
-        Start-Sleep -Milliseconds 11
+        Start-Sleep -Milliseconds 10
     }
     $win.Opacity = 1.0
 }
@@ -2943,48 +3140,29 @@ $btnInstall.Add_Click({
             $script:page = 2
             $ui = Show-ProgressPage
             $script:ui = $ui
-            $btnBack.Enabled = $false
             $btnInstall.Enabled = $false
+            $btnInstall.Text = 'Installing...'
             $btnCancel.Text = 'Hide'
 
             $argv = @('-Prefix', $txtPrefix.Text)
             if (-not $chkPath.Checked) { $argv += '-NoPath' }
             if (-not $chkType.Checked) { $argv += '-NoFileType' }
             if (-not $chkSkill.Checked) { $argv += '-NoSkill' }
-            # In the self-extracting layout the payload sits inside payload.zip, not next to
-            # this file, so this has to be forwarded: without it the installer finds no
-            # checksum list beside the payload and refuses the package as incomplete.
             if ($PayloadZip -ne '') { $argv += @('-PayloadZip', $PayloadZip) }
             if ($DryRun) { $argv += '-DryRun' }
             if ($Uninstall) { $argv += '-Uninstall' }
 
-            # The child writes its own log; the window reads the file. Deliberately NOT
-            # BeginOutputReadLine + a PowerShell event handler: that handler runs on a
-            # threadpool thread, and a scriptblock invoked there is not safe while the UI
-            # thread sits inside ShowDialog -- measured 2026-10-12: the window died the
-            # instant the child exited (exit 2, no message, no tick ever ran). A file has no
-            # threads in it.
-            $logFile = Join-Path $env:TEMP ('loment-setup-' + $PID + '.log')
+            $logFile = Join-Path $env:TEMP ('loment-setup-' + [Guid]::NewGuid().ToString('N') + '.log')
             Remove-Item -LiteralPath $logFile -ErrorAction SilentlyContinue
             $q = { param($t) "'" + $t.Replace("'", "''") + "'" }
-            # Quote the VALUES, never the switches: `'-Prefix'` is not a parameter name, and
-            # PowerShell answers with PositionalParameterNotFound before install.ps1 runs a
-            # single line -- which is exactly how "it did not install and the log is empty"
-            # looked on 2026-10-12.
             $parts = @()
             foreach ($a in $argv) {
                 if ($a.StartsWith('-')) { $parts += $a } else { $parts += (& $q $a) }
             }
-            # A terminating error (throw / $ErrorActionPreference='Stop') does NOT go into a
-            # `*>` redirection -- the engine reports it at the host instead. That is how the
-            # 0.1.5 setup.exe showed "Install failed (exit 1) -- see the log above" over an
-            # EMPTY log while install.ps1 had a very clear message for the console nobody
-            # could see. The catch writes that reason into the same file.
             $inner = 'try { & ' + (& $q $InstallPs1) + ' ' + ($parts -join ' ') + ' *> ' + (& $q $logFile)
             $inner += ' } catch { ($_ | Out-String) | Out-File -LiteralPath ' + (& $q $logFile) + ' -Append; exit 1 }'
             $ps = New-Object System.Diagnostics.Process
-            # #422: never a bare name -- CreateProcess searches the current directory,
-            # which is the unpack directory an archive supplier controls.
+            # #422: never a bare name -- CreateProcess searches the current directory.
             $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
             if (-not (Test-Path -LiteralPath $psExe)) { throw "Windows PowerShell not found at $psExe" }
             $ps.StartInfo.FileName = $psExe
@@ -2992,27 +3170,23 @@ $btnInstall.Add_Click({
             $ps.StartInfo.UseShellExecute = $false
             $ps.StartInfo.CreateNoWindow = $true
             $ps.Start() | Out-Null
-            # Every handler local the timer needs has to live in script scope: the timer's
-            # scriptblock runs later, from the message loop, and does NOT see the click
-            # handler's locals. Miss one and it reads $null -- that is how the window sat on
-            # "Installing" forever on 2026-10-12 while the install itself had already
-            # finished.
+
             $script:proc = $ps
             $script:logFile = $logFile
             $script:lastTxt = ''
 
             $tick = New-Object System.Windows.Forms.Timer
-            $tick.Interval = 120
+            $tick.Interval = 110
             $tick.Add_Tick({
                     $txt = ''
-                    if (Test-Path -LiteralPath $logFile) {
-                        try { $txt = [string](Get-Content -LiteralPath $logFile -Raw -ErrorAction Stop) } catch { $txt = $script:lastTxt }
+                    if (Test-Path -LiteralPath $script:logFile) {
+                        try { $txt = [string](Get-Content -LiteralPath $script:logFile -Raw -ErrorAction Stop) } catch { $txt = $script:lastTxt }
                     }
                     if ($txt -ne $script:lastTxt) {
                         $script:lastTxt = $txt
-                        $ui.log.Text = $txt
-                        $ui.log.SelectionStart = $ui.log.Text.Length
-                        $ui.log.ScrollToCaret()
+                        $script:ui.log.Text = $txt
+                        $script:ui.log.SelectionStart = $script:ui.log.Text.Length
+                        $script:ui.log.ScrollToCaret()
                     }
                     if ($script:proc.HasExited) {
                         $tick.Stop()
@@ -3020,40 +3194,51 @@ $btnInstall.Add_Click({
                         $script:rc = $code
                         $ok = ($code -eq 0)
 
-                        # The receipt. This is the whole point of the window: say what happened
-                        # and then WAIT -- the window closes when the person closes it, never on
-                        # its own. (-AutoClose exists only so a criterion can run this file.)
-                        $ui.title.Text = 'Finished'
-                        $ui.bar.Style = 'Continuous'
-                        $ui.bar.Value = 100
-                        $ui.log.Size = New-Object System.Drawing.Size(($WW - 48 - 56), 116)
+                        Update-RailSteps 2
+                        $script:ui.eyebrow.Text = '03 / RECEIPT'
+                        $script:ui.title.Text = if ($ok) { 'Installation Complete' } else { 'Installation Failed' }
+                        $script:ui.bar.Style = 'Continuous'
+                        $script:ui.bar.Value = 100
+                        $script:ui.log.Size = New-Object System.Drawing.Size(496, 152)
+
+                        $card = New-Object System.Windows.Forms.Panel
+                        $card.Size = New-Object System.Drawing.Size(496, 102)
+                        $card.Location = New-Object System.Drawing.Point(26, 266)
+                        $card.BackColor = $WASH
+                        $card.Add_Paint({
+                                param($s, $e)
+                                $pen = New-Object System.Drawing.Pen($LINE2, 1)
+                                $e.Graphics.DrawRectangle($pen, 0, 0, 495, 101)
+                                $pen.Dispose()
+                            })
+                        $body.Controls.Add($card)
 
                         $badge = New-Badge $ok
-                        $badge.Location = New-Object System.Drawing.Point(30, 206)
-                        $body.Controls.Add($badge)
+                        $badge.Location = New-Object System.Drawing.Point(16, 27)
+                        $card.Controls.Add($badge)
 
                         $res = New-Object System.Windows.Forms.Label
                         if ($ok) { $res.Text = $VERSION + ' is installed.' }
                         else { $res.Text = 'Install failed (exit ' + $code + ').' }
-                        $res.Font = New-Object System.Drawing.Font('Segoe UI', 12.5)
-                        $res.ForeColor = if ($ok) { [System.Drawing.Color]::FromArgb(38, 132, 78) } else { [System.Drawing.Color]::FromArgb(190, 60, 40) }
+                        $res.Font = New-Object System.Drawing.Font('Georgia', 12.5, [System.Drawing.FontStyle]::Bold)
+                        $res.ForeColor = if ($ok) { $OK_COL } else { $ERR_COL }
                         $res.BackColor = [System.Drawing.Color]::Transparent
-                        $res.Size = New-Object System.Drawing.Size(470, 28)
-                        $res.Location = New-Object System.Drawing.Point(94, 206)
-                        $body.Controls.Add($res)
+                        $res.Size = New-Object System.Drawing.Size(400, 26)
+                        $res.Location = New-Object System.Drawing.Point(76, 24)
+                        $card.Controls.Add($res)
 
                         $hint = New-Object System.Windows.Forms.Label
                         if ($ok) { $hint.Text = 'Open a new terminal and try:  loment version' }
                         else { $hint.Text = 'Nothing was left half-written -- see the log above.' }
-                        $hint.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
-                        $hint.ForeColor = $MUTE
+                        $hint.Font = New-Object System.Drawing.Font('Consolas', 8.8)
+                        $hint.ForeColor = $INK2
                         $hint.BackColor = [System.Drawing.Color]::Transparent
-                        $hint.Size = New-Object System.Drawing.Size(470, 24)
-                        $hint.Location = New-Object System.Drawing.Point(94, 234)
-                        $body.Controls.Add($hint)
+                        $hint.Size = New-Object System.Drawing.Size(404, 24)
+                        $hint.Location = New-Object System.Drawing.Point(76, 54)
+                        $card.Controls.Add($hint)
 
                         $btnInstall.Enabled = $true
-                        $btnInstall.Text = 'Close'
+                        $btnInstall.Text = 'Finish'
                         $btnCancel.Visible = $false
                         $script:page = 3
                         if ($ShotDone -ne '') {
@@ -3093,13 +3278,9 @@ if ($ShotWizard -ne '') {
 $script:rc = 0
 $win.Add_Shown({
         Fade-In
-        # -AutoRun: press Install for the user and close when the install ends. It is how a
-        # criterion exercises this file at all -- a window nobody clicks is not a test.
         if ($AutoRun) { $btnInstall.PerformClick() }
     })
 [void]$win.ShowDialog()
-# Carry the install's own exit code out, so a script that launched the window can still
-# tell whether the install worked. Nothing installed -> 0.
 exit $script:rc
 '''
 
@@ -3597,6 +3778,25 @@ def logo_png() -> bytes:
     return data[off:off + size]
 
 
+def installer_exe_bytes() -> bytes | None:
+    """定位独立构建的 `Lomentinstaller.exe`（存在则返回字节，否则回退到 `welcome.ps1`）。"""
+    env_p = os.environ.get("LOMENT_INSTALLER_EXE", "").strip()
+    candidates: list[Path] = []
+    if env_p:
+        candidates.append(Path(env_p))
+    candidates.extend([
+        ROOT / "loment" / "build" / INSTALLER_EXE_NAME,
+        ROOT / "installer" / "target" / "release" / INSTALLER_EXE_NAME,
+        ROOT.parent / "Lomentinstaller" / "target" / "release" / INSTALLER_EXE_NAME,
+    ])
+    for cand in candidates:
+        if cand.is_file():
+            data = cand.read_bytes()
+            if data[:2] == b"MZ":
+                return data
+    return None
+
+
 def _store_files() -> dict[str, bytes]:
     """随包的 lompi 标准库 -> {`<name>/<version>/<file>`: 字节}。
 
@@ -3680,9 +3880,12 @@ def payload(kind: str, bins: dict[str, tuple[bytes, bytes]]) -> dict[str, tuple[
         files["bin/loment.ico"] = (_read(ICON), 0o644)
         files["install.ps1"] = (_crlf(_subst(INSTALL_PS1)).encode("ascii"), 0o644)
         files["install.cmd"] = (_crlf(_subst(INSTALL_CMD)).encode("ascii"), 0o644)
-        # 安装器的脸，与它正中那张标。`install.cmd` 无参数（= 双击）时走这两个文件。
+        # 安装器的脸：优先打包 Lomentinstaller.exe，并保留重做后的 welcome.ps1 兜底。
         files["welcome.ps1"] = (_crlf(_subst(WELCOME_PS1)).encode("ascii"), 0o644)
         files[LOGO_NAME] = (logo_png(), 0o644)
+        gui_exe = installer_exe_bytes()
+        if gui_exe is not None:
+            files[INSTALLER_EXE_NAME] = (gui_exe, 0o755)
     # 随包校验和 (安装脚本第一步就校它; 覆盖上面所有文件, 不含自己)
     files["SHA256SUMS"] = (sums_text(files).encode(), 0o644)
     return files
@@ -3798,6 +4001,9 @@ def emit_exe(zip_bytes: bytes, target: Path) -> bool:
     (src / "install.cmd").write_bytes(_crlf(_subst(INSTALL_CMD)).encode("ascii"))
     (src / "welcome.ps1").write_bytes(_crlf(_subst(WELCOME_PS1)).encode("ascii"))
     (src / LOGO_NAME).write_bytes(logo_png())
+    gui_exe = installer_exe_bytes()
+    if gui_exe is not None:
+        (src / INSTALLER_EXE_NAME).write_bytes(gui_exe)
     names = sorted(p.name for p in src.iterdir())   # 注意: 在写 loment.sed **之前**
     sed = src / "loment.sed"
     sed.write_text(iexpress_sed(target, src, names),
@@ -4020,6 +4226,9 @@ def _fresh_sources(kind: str) -> dict[str, bytes]:
         out["install.cmd"] = _crlf(_subst(INSTALL_CMD)).encode("ascii")
         out["welcome.ps1"] = _crlf(_subst(WELCOME_PS1)).encode("ascii")
         out[LOGO_NAME] = logo_png()
+        gui_exe = installer_exe_bytes()
+        if gui_exe is not None:
+            out[INSTALLER_EXE_NAME] = gui_exe
     return out
 
 

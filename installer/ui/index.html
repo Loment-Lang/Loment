@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lomentinstaller</title>
+<!-- INLINE_CSS -->
+</head>
+<body>
+
+<!-- Act 0: Opening Editorial Splash Veil -->
+<div id="splash" class="splash" aria-hidden="true">
+  <div class="splash-inner">
+    <div class="splash-emblem">
+      <svg class="splash-frame" viewBox="0 0 96 96" fill="none">
+        <rect x="2" y="2" width="92" height="92" rx="22" stroke="#CBD4E0" stroke-width="1" stroke-dasharray="4 4"/>
+        <rect class="frame-draw" x="8" y="8" width="80" height="80" rx="18" stroke="#2F4BFF" stroke-width="1.5"/>
+      </svg>
+      <svg class="splash-mark" viewBox="0 0 64 64" width="60" height="60">
+        <rect width="64" height="64" rx="14" fill="#2F4BFF"/>
+        <path d="M18 14h12v24h16v12H18z" fill="#FFFFFF"/>
+      </svg>
+    </div>
+    <h1 class="splash-title">Loment</h1>
+    <p class="splash-sub">LOMENTINSTALLER &middot; <span id="splash-ver">0.1.6</span></p>
+  </div>
+</div>
+
+<!-- Main Application Shell (880 x 584) -->
+<div class="shell" id="shell">
+
+  <!-- Left Architectural Rail -->
+  <aside class="rail">
+    <div class="rail-drag" data-drag>
+      <div class="brand">
+        <svg class="brand-mark" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#2F4BFF"/>
+          <path d="M18 14h12v24h16v12H18z" fill="#FFFFFF"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">Loment</span>
+          <span class="brand-sub">Lomentinstaller</span>
+        </div>
+      </div>
+      <div class="ver-row">
+        <span class="ver-pill" id="rail-version">v0.1.6</span>
+        <span class="arch-pill">x64 PE</span>
+      </div>
+    </div>
+
+    <nav class="stepper" aria-label="Installation steps">
+      <div class="stepper-track">
+        <div class="stepper-fill" id="stepper-fill"></div>
+      </div>
+
+      <button class="step is-active" data-step="1" type="button">
+        <span class="step-dot"><span class="step-num">01</span></span>
+        <span class="step-meta">
+          <span class="step-title" data-i18n="step1Title">Overview</span>
+          <span class="step-desc" data-i18n="step1Desc">Sealed toolchain</span>
+        </span>
+      </button>
+
+      <button class="step" data-step="2" type="button">
+        <span class="step-dot"><span class="step-num">02</span></span>
+        <span class="step-meta">
+          <span class="step-title" data-i18n="step2Title">Configure</span>
+          <span class="step-desc" data-i18n="step2Desc">Prefix &amp; hooks</span>
+        </span>
+      </button>
+
+      <button class="step" data-step="3" type="button" disabled>
+        <span class="step-dot"><span class="step-num">03</span></span>
+        <span class="step-meta">
+          <span class="step-title" data-i18n="step3Title">Install</span>
+          <span class="step-desc" data-i18n="step3Desc">Verify &amp; deploy</span>
+        </span>
+      </button>
+
+      <button class="step" data-step="4" type="button" disabled>
+        <span class="step-dot"><span class="step-num">04</span></span>
+        <span class="step-meta">
+          <span class="step-title" data-i18n="step4Title">Receipt</span>
+          <span class="step-desc" data-i18n="step4Desc">Verified output</span>
+        </span>
+      </button>
+    </nav>
+
+    <div class="rail-foot">
+      <div class="spec-box">
+        <div class="spec-row">
+          <span class="spec-k" data-i18n="specTarget">TARGET</span>
+          <span class="spec-v">Windows x64</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-k" data-i18n="specDeps">DEPS</span>
+          <span class="spec-v" data-i18n="specDepsVal">None (Native)</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-k" data-i18n="specCheck">INTEGRITY</span>
+          <span class="spec-v">SHA-256</span>
+        </div>
+      </div>
+      <div class="motif-key">
+        <span class="key-item"><i class="key-solid"></i><span data-i18n="keySealed">Sealed</span></span>
+        <span class="key-item"><i class="key-dashed"></i><span data-i18n="keyOpen">Configurable</span></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Editorial Stage -->
+  <div class="stage">
+
+    <!-- Frameless Top Bar -->
+    <header class="topbar" data-drag>
+      <div class="source-pill" id="source-pill">
+        <span class="source-dot" id="source-dot"></span>
+        <span id="source-label">Local Bundle</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-lang" class="lang-btn" type="button" title="Switch language">EN</button>
+        <button id="btn-min" class="win-btn" type="button" aria-label="Minimize">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 5h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+        <button id="btn-close" class="win-btn win-close" type="button" aria-label="Close">
+          <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- View Stack -->
+    <main class="views">
+
+      <!-- STAGE 01: OVERVIEW -->
+      <section class="view is-active" id="view-1">
+        <div class="view-head">
+          <p class="eyebrow">01 / <span data-i18n="eyebrow1">OVERVIEW</span></p>
+          <h2 class="headline" data-i18n="h1Overview">Install Loment</h2>
+          <p class="lede" data-i18n="ledeOverview">
+            A self-hosted systems programming language. Native PE executables and standard library &mdash; no Python, no clang, no WSL required.
+          </p>
+        </div>
+
+        <div class="manifest-grid">
+          <article class="mcard mcard-sealed">
+            <div class="mcard-top">
+              <span class="mcard-tag">SEALED</span>
+              <span class="mcard-num">01</span>
+            </div>
+            <h3 data-i18n="c1Title">Compiler &amp; Native Linker</h3>
+            <p data-i18n="c1Desc">Self-hosted <code>loment-driver</code>, <code>lomelf</code> PE linker, <code>flomtc</code> fast path, and <code>loment-lvm</code>.</p>
+          </article>
+
+          <article class="mcard mcard-sealed">
+            <div class="mcard-top">
+              <span class="mcard-tag">SEALED</span>
+              <span class="mcard-num">02</span>
+            </div>
+            <h3 data-i18n="c2Title">Developer Toolchain</h3>
+            <p data-i18n="c2Desc">Language server (<code>loment-lsp</code>), formatter, doc generator, CLI, and <code>lomenterr</code>.</p>
+          </article>
+
+          <article class="mcard mcard-sealed">
+            <div class="mcard-top">
+              <span class="mcard-tag">SEALED</span>
+              <span class="mcard-num">03</span>
+            </div>
+            <h3 data-i18n="c3Title">lompi &amp; Standard Library</h3>
+            <p data-i18n="c3Desc">Standalone package manager plus 217 verified <code>std</code>, <code>host</code>, and domain modules.</p>
+          </article>
+
+          <article class="mcard mcard-open">
+            <div class="mcard-top">
+              <span class="mcard-tag mcard-tag-open">OPEN</span>
+              <span class="mcard-num">04</span>
+            </div>
+            <h3 data-i18n="c4Title">System &amp; AI Agent Hooks</h3>
+            <p data-i18n="c4Desc">User <code>PATH</code>, <code>.lomt</code> editor bindings, and <code>LomentSkill</code> guides for Claude &amp; Codex.</p>
+          </article>
+        </div>
+
+        <div class="source-banner" id="source-banner">
+          <div class="source-banner-main">
+            <span class="sb-title" id="sb-title">Bundled offline package verified</span>
+            <span class="sb-sub" id="sb-sub">SHA256SUMS will be verified before writing any file.</span>
+          </div>
+          <div class="source-banner-actions">
+            <button id="btn-retry-remote" class="link-btn hidden" type="button" data-i18n="retryRemote">Retry</button>
+            <button id="btn-toggle-demo" class="link-btn" type="button" data-i18n="previewBtn">Preview Flow</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 02: CONFIGURE -->
+      <section class="view" id="view-2">
+        <div class="view-head">
+          <p class="eyebrow">02 / <span data-i18n="eyebrow2">CONFIGURE</span></p>
+          <h2 class="headline" id="cfg-headline" data-i18n="h1Configure">Destination &amp; Integrations</h2>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="input-prefix" data-i18n="prefixLabel">Install location</label>
+          <div class="path-box">
+            <input id="input-prefix" class="path-input" type="text" spellcheck="false" autocomplete="off">
+            <button id="btn-browse" class="btn-browse" type="button" data-i18n="browseBtn">Browse&hellip;</button>
+          </div>
+          <div class="path-meta">
+            <span class="meta-chip" id="meta-space">Free space: --</span>
+            <span class="meta-sep">&middot;</span>
+            <span class="meta-chip" data-i18n="noAdmin">User-level install (no admin)</span>
+            <span class="meta-badge hidden" id="meta-existing" data-i18n="existingBadge">Existing install detected</span>
+          </div>
+        </div>
+
+        <div class="toggles" id="toggles-list">
+          <label class="toggle-row" for="opt-path">
+            <div class="toggle-copy">
+              <span class="toggle-title" data-i18n="optPathTitle">Add Loment to User PATH</span>
+              <span class="toggle-sub" data-i18n="optPathDesc">Appends <code>bin\</code> to HKCU PATH without reordering existing tools.</span>
+            </div>
+            <input id="opt-path" type="checkbox" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+
+          <label class="toggle-row" for="opt-types">
+            <div class="toggle-copy">
+              <span class="toggle-title">
+                <span data-i18n="optTypeTitle">Register .lomt, .lom and .lomp files</span>
+                <span class="inline-pill" id="pill-vscode">VS Code</span>
+              </span>
+              <span class="toggle-sub" data-i18n="optTypeDesc">Associates Loment source &amp; package files under HKCU with the official icon.</span>
+            </div>
+            <input id="opt-types" type="checkbox" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+
+          <label class="toggle-row" for="opt-skill">
+            <div class="toggle-copy">
+              <span class="toggle-title">
+                <span data-i18n="optSkillTitle">Install AI Agent Guides (LomentSkill)</span>
+                <span class="inline-pill" id="pill-agents">SKILL.md</span>
+              </span>
+              <span class="toggle-sub" data-i18n="optSkillDesc">Installs self-contained Loment &amp; lompi guides for Claude Code, Codex, and <code>LOMENT_SKILL</code>.</span>
+            </div>
+            <input id="opt-skill" type="checkbox" checked>
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="mode-strip">
+          <label class="mini-check">
+            <input id="opt-dryrun" type="checkbox">
+            <span data-i18n="dryRunLabel">Dry run (print plan only, write nothing)</span>
+          </label>
+          <button id="btn-mode-uninstall" class="link-danger" type="button" data-i18n="switchUninstall">Uninstall existing&hellip;</button>
+        </div>
+      </section>
+
+      <!-- STAGE 03: INSTALLING -->
+      <section class="view" id="view-3">
+        <div class="view-head install-head">
+          <div>
+            <p class="eyebrow">03 / <span id="eyebrow3-text" data-i18n="eyebrow3">INSTALLING</span></p>
+            <h2 class="headline" id="install-status-title" data-i18n="h1Installing">Verifying &amp; deploying</h2>
+          </div>
+          <div class="pct-readout" id="pct-readout">0%</div>
+        </div>
+
+        <div class="progress-rail">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+
+        <div class="pipeline-grid" id="pipeline-grid">
+          <div class="pstep" data-p="1">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">1/6</span>
+            <span class="pstep-lbl" data-i18n="p1">Verify SHA256SUMS</span>
+          </div>
+          <div class="pstep" data-p="2">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">2/6</span>
+            <span class="pstep-lbl" data-i18n="p2">Deploy PE toolchain</span>
+          </div>
+          <div class="pstep" data-p="3">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">3/6</span>
+            <span class="pstep-lbl" data-i18n="p3">Configure User PATH</span>
+          </div>
+          <div class="pstep" data-p="4">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">4/6</span>
+            <span class="pstep-lbl" data-i18n="p4">Native smoke test</span>
+          </div>
+          <div class="pstep" data-p="5">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">5/6</span>
+            <span class="pstep-lbl" data-i18n="p5">lompi store &amp; skills</span>
+          </div>
+          <div class="pstep" data-p="6">
+            <span class="pstep-mark"></span>
+            <span class="pstep-idx">6/6</span>
+            <span class="pstep-lbl" data-i18n="p6">Register file types</span>
+          </div>
+        </div>
+
+        <div class="console-well">
+          <div class="console-bar">
+            <span class="console-title" data-i18n="consoleTitle">INSTALLER OUTPUT</span>
+            <span class="console-sha hidden" id="live-sha"></span>
+          </div>
+          <div class="console-body" id="console-body"></div>
+        </div>
+      </section>
+
+      <!-- STAGE 04: RECEIPT -->
+      <section class="view" id="view-4">
+        <div class="view-head">
+          <p class="eyebrow">04 / <span data-i18n="eyebrow4">RECEIPT</span></p>
+        </div>
+
+        <div class="receipt-card" id="receipt-card">
+          <div class="receipt-top">
+            <div class="seal-icon" id="seal-icon">
+              <svg id="seal-svg-ok" viewBox="0 0 48 48" width="44" height="44" fill="none">
+                <circle cx="24" cy="24" r="21" fill="#ECF9F2" stroke="#137A4B" stroke-width="1.5"/>
+                <path class="check-path" d="M15 24.5l6.2 6.2L33.5 18" stroke="#137A4B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <svg id="seal-svg-err" class="hidden" viewBox="0 0 48 48" width="44" height="44" fill="none">
+                <circle cx="24" cy="24" r="21" fill="#FEF2F0" stroke="#C63E2C" stroke-width="1.5"/>
+                <path d="M17 17l14 14M31 17L17 31" stroke="#C63E2C" stroke-width="2.6" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div>
+              <h2 class="receipt-title" id="receipt-title">Loment 0.1.6 is installed.</h2>
+              <p class="receipt-sub" id="receipt-sub">All binaries verified and ready in any new terminal.</p>
+            </div>
+          </div>
+
+          <div class="receipt-table">
+            <div class="rt-row">
+              <span class="rt-k" data-i18n="rtLocation">LOCATION</span>
+              <span class="rt-v mono" id="rt-prefix">--</span>
+            </div>
+            <div class="rt-row" id="rt-sha-row">
+              <span class="rt-k">SHA256SUMS</span>
+              <span class="rt-v mono">
+                <span id="rt-sha">--</span>
+                <button id="btn-copy-sha" class="copy-mini" type="button" data-i18n="copyBtn">Copy</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="warn-callout hidden" id="receipt-warn">
+            <strong data-i18n="warnTitle">PATH notice:</strong>
+            <span id="receipt-warn-text"></span>
+          </div>
+
+          <div class="err-callout hidden" id="receipt-err">
+            <strong id="receipt-err-code">Exit code 1</strong>
+            <p id="receipt-err-text"></p>
+          </div>
+        </div>
+
+        <div class="quickstart-box" id="quickstart-box">
+          <div class="qs-head">
+            <span data-i18n="qsLabel">FIRST COMMANDS</span>
+            <button id="btn-copy-cmd" class="copy-mini" type="button" data-i18n="copyCmdBtn">Copy command</button>
+          </div>
+          <pre class="qs-code"><code><span class="qs-prompt">$</span> loment version
+<span class="qs-prompt">$</span> loment example tour</code></pre>
+        </div>
+
+        <div class="receipt-links" id="receipt-links">
+          <button id="btn-open-term" class="btn-secondary" type="button" data-i18n="openTermBtn">Open Terminal</button>
+          <button id="btn-open-dir" class="btn-secondary" type="button" data-i18n="openDirBtn">Open Folder</button>
+          <button id="btn-open-book" class="btn-ghost" type="button" data-i18n="readBookBtn">Loment Book &nearr;</button>
+          <button id="btn-copy-log" class="btn-secondary hidden" type="button" data-i18n="copyLogBtn">Copy Log</button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer Action Bar -->
+    <footer class="footbar">
+      <div class="foot-left">
+        <button id="btn-back" class="btn-ghost hidden" type="button" data-i18n="backBtn">&larr; Back</button>
+        <span class="foot-hint" id="foot-hint">MIT OR Apache-2.0</span>
+      </div>
+      <div class="foot-right">
+        <button id="btn-cancel" class="btn-ghost" type="button" data-i18n="cancelBtn">Cancel</button>
+        <button id="btn-primary" class="btn-primary" type="button">
+          <span id="btn-primary-label" data-i18n="continueBtn">Continue</span>
+          <svg class="btn-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2.5 7h9M8 3.5L11.5 7 8 10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+
+  </div>
+</div>
+
+<!-- INLINE_JS -->
+</body>
+</html>

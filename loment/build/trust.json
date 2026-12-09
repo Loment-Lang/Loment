@@ -3,9 +3,9 @@
   "assumption_count": 5,
   "independent_lineages": 0,
   "oracle_lines": null,
-  "reference_lines": 19044,
+  "reference_lines": 19056,
   "replay_minutes": null,
-  "seed_bytes": 7536668,
+  "seed_bytes": 7556023,
   "seed_input_cap": 8388608,
   "spec_lines": 347,
   "verifier_lines": 883
@@ -22,13 +22,13 @@
     "entry": "tools/lomentc.py",
     "independent": false,
     "name": "reference-python",
-    "sha256": "b01a335bb644bfa56a87f2478dde8d8fb40e5fd233388ce3d05771b15868727d"
+    "sha256": "51d365b29687a1ea7ce2ed7445d8e995f0973c290ae9bd651d7287c30e98030e"
    },
    {
     "entry": "loment/selfhost/driver.lomt",
     "independent": false,
     "name": "selfhost-loment",
-    "sha256": "55d121bf93b441e02eb26a90efea4fab4627808d6d2b091ef6f2e3016a5b921d"
+    "sha256": "3ebbffeecbcdb2272565ebf40224477177517489cf7e5da1350cd85f9e991261"
    },
    {
     "entry": "loment/tools/lomelf.lomt",
@@ -120,8 +120,8 @@
     },
     {
      "path": "tools/loment_release.py",
-     "sha256": "fc47eda08f680ef78c035aabcd016bdf56f13dd01c73088f812647b7ecccd729",
-     "size": 39185
+     "sha256": "ba83461c430ef847cc84eedba6604672aa37ed5299287cfe6503c18c9e79f25d",
+     "size": 39651
     },
     {
      "path": "tools/loment_seed.py",
@@ -130,8 +130,8 @@
     },
     {
      "path": "tools/lomentc.py",
-     "sha256": "b01a335bb644bfa56a87f2478dde8d8fb40e5fd233388ce3d05771b15868727d",
-     "size": 944659
+     "sha256": "51d365b29687a1ea7ce2ed7445d8e995f0973c290ae9bd651d7287c30e98030e",
+     "size": 945557
     },
     {
      "path": "tools/lomt_from.py",
@@ -154,7 +154,7 @@
      "size": 160098
     }
    ],
-   "sha256": "9b61b9a3f585dfc9116ae263e15d46a31caa6b0410c025dfdab279f5c0914d65"
+   "sha256": "e751985f0a0564a24b4bf26b56560823e71a0c38f0889aa4835afb3f09070e0e"
   },
   "seed_env": {
    "host": "windows",
@@ -190,8 +190,8 @@
     },
     {
      "path": "loment/selfhost/codegen.lomt",
-     "sha256": "0b6ac30f9c0319fd6d4037e9cd89d554f0ca3fc89c662a45c0c3250fec45736e",
-     "size": 637752
+     "sha256": "60ef4f36467d308d4cf96100253b154f45adeff23fb701d34836f2cc71e517b3",
+     "size": 640414
     },
     {
      "path": "loment/selfhost/comefor.lomt",
@@ -200,8 +200,8 @@
     },
     {
      "path": "loment/selfhost/driver.lomt",
-     "sha256": "55d121bf93b441e02eb26a90efea4fab4627808d6d2b091ef6f2e3016a5b921d",
-     "size": 195956
+     "sha256": "3ebbffeecbcdb2272565ebf40224477177517489cf7e5da1350cd85f9e991261",
+     "size": 198598
     },
     {
      "path": "loment/selfhost/interp.lomt",
@@ -224,7 +224,7 @@
      "size": 36014
     }
    ],
-   "sha256": "2a0302dbf4c4330197e21c34677df734e87de609d89f679b2ffbefdabc518e26"
+   "sha256": "0c3bc52d17eade6d18a724aba283bfd9948815220514f4fcef1f8f23561cf222"
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",
@@ -245,8 +245,8 @@
   "provenance_format": 2,
   "seed": {
    "path": "loment/build/selfhost_driver.ll",
-   "sha256": "de593f59994e0083bcbbd35113cb51c2e86d3a24de1210dcd2b8e5c218ccadd3",
-   "size": 7536668
+   "sha256": "123c9ca7834c3bf432beeed5a90e67e33f5de5fa7d091c566ebc5dd35cde0e9e",
+   "size": 7556023
   },
   "toolchain": {
    "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",

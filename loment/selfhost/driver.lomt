@@ -101,7 +101,9 @@ const PKGCH_CAP: u32 = 256;
 //: 命中就跳过 codegen、把缓存里的 IR 字节流到 stdout。
 // 字符串常量不存在（`const` 只吃整数）—— 用两个小函数。
 fn cache_epoch() -> str {
-    return "loment-ir-cache-v1";
+    // v2: 键必须含**编译器身份**（v1 在 PE 上拿不到 `/proc/self/exe` 时静默跳过，
+    // 于是不同构建共用同一条缓存 —— 见 `#2169`）。纪元串换掉，旧条目一律不复用。
+    return "loment-ir-cache-v2";
 }
 
 fn cache_default_dir() -> str {
@@ -3405,9 +3407,17 @@ fn cache_lane2() -> u64 {
 }
 
 /// 把一个文件的字节分块喂给两条 FNV 车道，16 字节摘要写进 out。
-fn cache_file_digest(scr: ptr, buf: ptr, out: ptr) -> u32 {
+///
+/// **编译器身份从哪来**: 先试 `/proc/self/exe`（Linux 上就是编译器自己）；拿不到时
+/// 用 `argv[0]` 指的那份可执行文件 —— Windows PE 上没有 `/proc`，这是那边唯一能拿到
+/// "编译器是谁"的路。**两条都不成返回 0**，调用方据此**关掉缓存**（fail closed）：
+/// 缺了身份还去用缓存，就是让不同构建互相借产物（`#2169` 的根因）。
+fn cache_file_digest(scr: ptr, buf: ptr, out: ptr, selfp: ptr, selfn: u32) -> u32 {
     let path: str = "/proc/self/exe";
     let fd: i64 = open_ro(str_ptr(path), str_len(path), scr);
+    if fd < 0 && selfn > 0 {
+        fd = open_ro(selfp, selfn, scr);
+    }
     if fd < 0 {
         return 0;
     }
@@ -3510,7 +3520,12 @@ fn cache_prepare(scr: ptr, buf: ptr) -> u32 {
 }
 
 /// 键 = 纪元串 + 版次 + 编译器自身摘要 + 单元全文。32 个 hex 字符写进 CACHE_KEY_OFF。
-fn cache_key(scr: ptr, unit: ptr, len: u64, prof: u32, buf: ptr) {
+///
+/// **身份拿不到就返回 0**（缓存关闭）—— 不再"摘要缺失就跳过身份"：那正是 `#2169`：
+/// PE 上没有 `/proc/self/exe`，键退化成"纪元 + 版次 + 单元全文"，于是**旧 seed 的编译器、
+/// 别人的 WIP 构建、插过桩的构建**对同一份源共用一个键，谁先算谁的产物被复用。
+fn cache_key(scr: ptr, unit: ptr, len: u64, prof: u32, buf: ptr,
+             selfp: ptr, selfn: u32) -> u32 {
     let dig: ptr = ptr_add(scr, CACHE_DIG_OFF);
     let edg: ptr = ptr_add(scr, CACHE_EDG_OFF);
     let h1: u64 = cache_lane1();
@@ -3522,10 +3537,11 @@ fn cache_key(scr: ptr, unit: ptr, len: u64, prof: u32, buf: ptr) {
     store8(pb, 0, (prof % 256) as u8);
     h1 = cache_fnv(h1, pb, 1);
     h2 = cache_fnv(h2, pb, 1);
-    if cache_file_digest(scr, buf, edg) == 1 {
-        h1 = cache_fnv(h1, edg, 16);
-        h2 = cache_fnv(h2, edg, 16);
+    if cache_file_digest(scr, buf, edg, selfp, selfn) == 0 {
+        return 0;
     }
+    h1 = cache_fnv(h1, edg, 16);
+    h2 = cache_fnv(h2, edg, 16);
     h1 = cache_fnv(h1, unit, len as u32);
     h2 = cache_fnv(h2, unit, len as u32);
     cache_st64(dig, 0, h1);
@@ -3539,6 +3555,7 @@ fn cache_key(scr: ptr, unit: ptr, len: u64, prof: u32, buf: ptr) {
         i = i + 1;
     }
     store8(dst, 32, 0 as u8);
+    return 1;
 }
 
 fn cache_st64(p: ptr, off: u32, v0: u64) {
@@ -3601,11 +3618,22 @@ fn cache_path(scr: ptr, ext: str, dst: ptr, cap: u32) -> u32 {
 
 /// 命中：把 IR 流到 stdout，返回 1。未命中：键/路径已备好，返回 2。
 /// 关掉或不可用：返回 0。
-fn cache_try(scr: ptr, buf: ptr, unit: ptr, len: u64, prof: u32) -> u32 {
+///
+/// `noid`（`--no-cache-identity`，判据用）：假装编译器身份拿不到 —— 走 fail closed
+/// 那一支，缓存整次关掉。stderr 那行是给判据看的可观测量，正常情况下不会出现。
+fn cache_try(scr: ptr, buf: ptr, unit: ptr, len: u64, prof: u32,
+             selfp: ptr, selfn: u32, noid: u32) -> u32 {
+    if noid == 1 {
+        wstr(2, "loment: compile cache disabled: compiler identity unavailable\n");
+        return 0;
+    }
     if cache_prepare(scr, buf) == 0 {
         return 0;
     }
-    cache_key(scr, unit, len, prof, buf);
+    if cache_key(scr, unit, len, prof, buf, selfp, selfn) == 0 {
+        wstr(2, "loment: compile cache disabled: compiler identity unavailable\n");
+        return 0;
+    }
     let p: ptr = ptr_add(scr, CACHE_PATH_OFF);
     let pn: u32 = cache_path(scr, ".ll", p, CACHE_PATH_CAP);
     if pn == 0 {
@@ -3664,7 +3692,10 @@ fn _start() -> u32 {
     let scrv: u64 = sys_alloc(SCR_CAP as u64);
     let argv_buf: u64 = sys_alloc(65536);   // 入口路径单独一块 (不能压在槽区里)
     let sncv: u64 = sys_alloc(16);          // 去重表长度 (一格内存, 递归共享)
-    if unitv == 0 || irv == 0 || seenv == 0 || scrv == 0 || argv_buf == 0 || sncv == 0 {
+    // 编译器自身路径（缓存键的身份来源；PE 上没有 `/proc/self/exe`，见 `#2169`）。
+    let selfv: u64 = sys_alloc(4096);
+    if unitv == 0 || irv == 0 || seenv == 0 || scrv == 0 || argv_buf == 0 || sncv == 0
+            || selfv == 0 {
         return fail("out of memory (brk failed)");
     }
     let unit: ptr = unitv as ptr;
@@ -3673,6 +3704,8 @@ fn _start() -> u32 {
     let scr: ptr = scrv as ptr;
     let snc: ptr = sncv as ptr;
     store32(snc, 0, 0);
+    let self_p: ptr = selfv as ptr;
+    let self_n: u32 = 0;
     // `--diag-out PATH` (docs/182 §5): 结构化诊断的输出路径。**必须在取 argv[0]/argv[1]
     // 之前取** —— `argv_at` 每次都重写同一块缓冲 (`argv_buf`), 而后面的 `ap` 是指进那块
     // 缓冲的指针; 顺序反了 `ap` 的内容会被这两次调用抹掉。
@@ -3691,6 +3724,8 @@ fn _start() -> u32 {
     // `--lspe-level 0..4`（`#1091`）：上下文敏感度，默认 3（`docs/262` §5.6）。
     let lvl: u32 = 3;
     let nocache: u32 = 0;
+    // `--no-cache-identity`（判据用）：假装编译器身份拿不到，验证 fail closed。
+    let noid: u32 = 0;
     // 参数从 argv[2] 起**逐个**看（`#1091`：`--lspe-level N` 要能和 `--emit-potato`
     // 同时给）。`argv_at` 越过末尾回 0，所以这就是 argc 的边界。
     let ai: u32 = 2;
@@ -3713,6 +3748,8 @@ fn _start() -> u32 {
             pmode = 1;
         } else if streq(p2, n2, "--no-cache") == 1 {
             nocache = 1;
+        } else if streq(p2, n2, "--no-cache-identity") == 1 {
+            noid = 1;
         } else if streq(p2, n2, "--print-command") == 1 {
             // `--print-command` (docs/223): 这个单元注册了哪条命令 —— 构建前端拿它去命名
             // 产物（`loment-<名字>`）。**不装载**，只词法扫一遍（见 print_command）。
@@ -3749,6 +3786,14 @@ fn _start() -> u32 {
         let _t: u32 = dir_of(ptr_add(argv_buf as ptr, (a0 >> 32) as u32),
                              (a0 % 4294967296) as u32,
                              ptr_add(scr, TOOLDIR_OFF), DIR_CAP);
+        // 编译器自己的路径**复制出去** —— 下一次 argv_at 会把 argv_buf 整个重写。
+        // 缓存键靠它认"这是哪一次构建的编译器"（PE 上没有 /proc/self/exe）。
+        let s0: u32 = (a0 >> 32) as u32;
+        let l0: u32 = (a0 % 4294967296) as u32;
+        if l0 > 0 && l0 < 4096 {
+            copy_bytes(self_p, 0, argv_buf as ptr, s0, l0);
+            self_n = l0;
+        }
     }
     let av: u64 = argv_at(argv_buf as ptr, 65536, scr, 1);
     if av == 0 {
@@ -4328,7 +4373,8 @@ fn _start() -> u32 {
     if nocache == 0 {
         cbv = sys_alloc(CACHE_BUF as u64);
         if cbv != 0 {
-            cache_state = cache_try(scr, cbv as ptr, unit, len, load32(scr, PROF_OFF));
+            cache_state = cache_try(scr, cbv as ptr, unit, len, load32(scr, PROF_OFF),
+                                 self_p, self_n, noid);
             if cache_state == 1 {
                 return die(0);
             }

@@ -2963,6 +2963,92 @@ def test_m98_selfhost_ir_cache():
 
 
 @test
+def test_m98_cache_key_binds_the_compiler_build():
+    """缓存键必须含**编译器身份**（`#2169`）：两个**产物不同**的构建不许互相借产物。
+
+    背景：`cache_file_digest` 只认 `/proc/self/exe`；Windows PE 上没有它，而 `cache_key`
+    以前在摘要拿不到时**静默跳过**身份 —— 键退化成"纪元 + 版次 + 单元全文"，于是旧 seed 的
+    编译器、别人的 WIP、插过桩的构建，对同一份源共用一个键（审计实测：同一份源、同一个
+    二进制，读缓存与 `--no-cache` 给出两种 IR，`#2152` 的"规模阈值"就是它演出来的）。
+
+    判据用两个**产物不同**的编译器：A = 种子链成的宿主 stage1；B = 把 selfhost 源拷到临时
+    树、只把 `emit_str(s, out, "define ")` 换成同长度的 `"definZ "` 再编一份 —— 它对同一单元
+    发的 IR 必然带 `definZ`。A 先算一遍（缓存开）把键写进去，B 再算同一单元：**B 必须发出
+    自己的 `definZ`**，读到 A 的产物就红。
+
+    再钉 fail closed：`--no-cache-identity` 假装身份拿不到 —— 缓存整次关闭（stderr 有那句、
+    产物仍是现编的那份），不许退化成"跳过身份继续用缓存"。
+    """
+    import loment_dist  # noqa: PLC0415
+
+    tgt = loment_dist._host_target()  # noqa: SLF001
+    with tempfile.TemporaryDirectory(prefix="loment-cacheid-") as td:
+        d = Path(td)
+        # ---- A: 宿主 stage1（种子链成的）
+        a = loment_dist.build_stage1()
+
+        # ---- B: 同源 + 一处**同长度**的发射文本改动
+        tree = d / "tree"
+        sh = tree / "loment" / "selfhost"
+        sh.mkdir(parents=True)
+        for src in sorted((ROOT / "loment" / "selfhost").glob("*.lomt")):
+            (sh / src.name).write_bytes(src.read_bytes())
+        for sub in ("lib", "examples", "lspe", "tools"):
+            src_dir = ROOT / "loment" / sub
+            if src_dir.is_dir():
+                for f in src_dir.glob("*.lomt"):
+                    (tree / "loment" / sub).mkdir(parents=True, exist_ok=True)
+                    (tree / "loment" / sub / f.name).write_bytes(f.read_bytes())
+        cg = sh / "codegen.lomt"
+        text = cg.read_text(encoding="utf-8")
+        old = 'emit_str(s, out, "define ");'
+        assert text.count(old) == 1, "`define ` 的发射点不唯一 —— 判据要重新挑一处"
+        cg.write_text(text.replace(old, 'emit_str(s, out, "definZ ");'),
+                      encoding="utf-8", newline="\n")
+        mod = lomentc.load(sh / "driver.lomt")
+        deps = lomentc.resolve_deps(mod, tree, sh, entry=sh / "driver.lomt")
+        errs = lomentc.check(mod, deps=deps)
+        assert not errs, f"B 的源自己检查不过: {errs[0]}"
+        b = d / ("stage1B.exe" if tgt == "pe" else "stage1B.elf")
+        b.write_bytes(loment_dist._lomelf_link(  # noqa: SLF001
+            lomentc.emit_llvm(mod, tree, deps), tgt))
+        if tgt == "elf":
+            b.chmod(0o755)
+
+        unit = d / "ck.lomt"
+        unit.write_text("module ck" + chr(10) + chr(10)
+                        + "fn f() -> u32 {" + chr(10) + "    return 41;" + chr(10) + "}" + chr(10),
+                        encoding="utf-8", newline="\n")
+
+        def run(exe: Path, *extra: str) -> tuple[int, str, str]:
+            r = subprocess.run([str(exe), str(unit), *extra], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace",
+                               cwd=str(ROOT), shell=False, timeout=600)
+            return r.returncode, r.stdout, r.stderr
+
+        rc_a, out_a, err_a = run(a, "--no-cache")
+        rc_b, out_b, err_b = run(b, "--no-cache")
+        assert rc_a == 0 and rc_b == 0, (rc_a, rc_b, err_a[-300:], err_b[-300:])
+        assert "definZ" in out_b and "definZ" not in out_a, \
+            "B 没有发出自己的标记 —— 两个构建不是'产物不同'，判据不成立"
+        assert out_a != out_b
+
+        rc1, cached_a, _ = run(a)
+        assert rc1 == 0 and cached_a == out_a, "缓存开时 A 的产物变了"
+
+        rc2, cached_b, _ = run(b)
+        assert rc2 == 0
+        assert "definZ" in cached_b and cached_b == out_b, (
+            "B 读到了 A 的缓存产物（键里没有编译器身份）—— `#2169` 复现")
+
+        rc3, noid, err3 = run(a, "--no-cache-identity")
+        assert rc3 == 0 and noid == out_a, "`--no-cache-identity` 没关上缓存"
+        assert "compiler identity unavailable" in err3, (
+            "身份不可得时应打一行 notice（判据靠它观测 fail closed）")
+        print("      缓存键含编译器身份：A/B 两个构建各发各的；身份不可得 -> 缓存关闭")
+
+
+@test
 def test_m86_driver_handles_addin():
     """`addin` 是**跨单元**的（`docs/182` §1.4/§1.7）—— 自举驱动必须认得它。
 

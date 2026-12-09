@@ -33,13 +33,16 @@
        │  • O2 纪元分块默克尔 (14× 降哈希) │   │    + 全正向量 Freivalds O(k·n²) 核验    │
        │  • O3 双平面流水重叠 (1.8× 提速)  │   │    + 物理分体定点 MAC Verilog-2001 RTL │
        │  • O4 无别名周期折叠 RTL (4.1×)   │   │  • A2 AI 代理认识论牢笼                │
-       │    (仍 100% 过隔离审查与五重孪生) │   │    (代数效应 × HGEN 与门 × 1-bit 污点) │
+       │  • O5 2:4 结构化稀疏 (2× MAC)     │   │    (代数效应 × HGEN 与门 × 1-bit 污点) │
+       │  • O6 8 分体 4 路并行 MAC RTL     │   │  • A3 纯整数因果注意力 + 只增 KV 链    │
+       │  • O7 后一致性多核 MoveBank 织物  │   │  • A4 端到端确定性微型 Transformer 块  │
+       │  • O8 开源 EDA 诚实综合探针       │   │                                        │
        └──────────────────────────────────┘   └───────────────────────────────────────┘
 ```
 
 ---
 
-## 1. Pillar A · 确定性性能优化引擎（O1–O4，`tools/pangu_perf.py`）
+## 1. Pillar A · 确定性性能优化、多核与 EDA 引擎（O1–O8，`tools/pangu_perf.py`）
 
 严格遵循 `docs/226` / `#1028`：所有优化收益由**确定性工作量计数**钉死在门禁中，不依赖宿主机墙钟比值。
 
@@ -85,7 +88,7 @@
 
 ---
 
-## 2. Pillar B · 面向人工智能的物理基质与认识论牢笼（A1–A2，`tools/pangu_ai.py`）
+## 2. Pillar B · 面向人工智能的物理基质与认识论牢笼（A1–A4，`tools/pangu_ai.py`）
 
 ### A1 · 确定性物理分体张量引擎 + 全正向量 Freivalds $O(n^2)$ 双平面核验
 
@@ -129,7 +132,7 @@
 
 ## 3. Part I + Part II 原生自举与 Python 逐位孪生对账（零 Python 编译与执行闭环）
 
-为贯彻 Loment「**自举与 Python 参考实现逐字节一致**」纪律，本轮新增独立原生 Loment 实现 `loment/tools/lompangu.lomt`（仅 `use mem` + `use sha256`，单块 `brk` 内存、零全局可变状态、零固定容量静默截断，`loment_caps_test` 保持 11/11 不变），并与 Part I 的 `loment/tools/lomreceipt.lomt` 一并纳入**种子自举双编译 + 原生机器码孪生对账**（`tools/pangu_part2_test.py` 判据 15–18，零 skip）：
+为贯彻 Loment「**自举与 Python 参考实现逐字节一致**」纪律，本轮新增独立原生 Loment 实现 `loment/tools/lompangu.lomt`（仅 `use mem` + `use sha256`，单块 `brk` 内存、零全局可变状态、零固定容量静默截断，`loment_caps_test` 保持 11/11 不变），并与 Part I 的 `loment/tools/lomreceipt.lomt` 一并纳入**种子自举双编译 + 原生机器码孪生对账**（`tools/pangu_part2_test.py` 判据 15–26，零 skip）：
 
 1. **双编译器逐字节同 IR**：自举种子编译器 `stage1`（零 Python 编译期依赖）与 Python 参考编译器 `lomentc` 对两份原生工具产出 **100% 逐字节相同的 LLVM IR**：
    * `loment/tools/lompangu.lomt`：**409,372 B == 409,372 B**
@@ -167,6 +170,6 @@
 
 1. **不主张 O1–O3 在 Python 原型上的墙钟快于 C/LLVM 原生二进制。** `pangu_perf.py` 证明并门禁的是架构级确定性工作量压降（解码次数、超级块派发次数、SHA-256 压缩次数、流水拍数与 RTL 时钟拍数），不是 Python 解释器对抗 `-O3` 机器码的秒表倍数。
 2. **不主张 O4 组合逻辑前向折叠在任意深表达链上都能保住目标主频（Fmax）。** 真实芯片综合需根据工艺库关键路径时序（STA）限制单周期组合链深度（如限制每拍最多 2–3 级 ALU）；本原型尚未经过商业 EDA / Yosys 门级综合与时序收敛。
-3. **不主张 A1 Q16.16 定点引擎已覆盖完整 Transformer 训练或 FP8/BF16 大模型推理。** 本轮验证的是矩阵乘、ReLU、物理分体隔离与向量 MAC RTL 原语；Softmax 近似、注意力长上下文分块与真实 GPU/FPGA 硬件部署留待后续阶段。
+3. **不主张 A1/A3/A4 Q16.16 定点引擎已覆盖完整大模型训练、长上下文分块注意力或 FP8/BF16 GPU 算子。** 本轮验证的是矩阵乘、ReLU、纯整数因果自注意力、只增 KV-Cache 链、端到端微型 Transformer 块及向量 MAC RTL 原语；大规模训练、长上下文分块（FlashAttention）与真实 GPU/FPGA 硬件部署留待后续阶段（见 `docs/393-pangu-part3-horizon.md`）。
 4. **不主张 A2 污点防火墙能自动解决隐式控制流（Implicit Flow）提示注入。** 若不可信文本通过分支控制流间接决定写入哪条常量策略内容，1-bit 显式数据污点跟踪不会捕获该隐式通道；需配合效果级审批策略与最小权能域共同防御。
 5. **不主张 Freivalds 对任意精心构造的多元素抵消扰动具有 100% 确定性。** 100% 确定性仅严格成立在单元素 SDC（$r_j \ge 1$）；对多元素合谋扰动，检出率由 Fiat-Shamir 轮数 $k$ 与素/大整数域宽度决定（本原型 $k=2$ 对应错误上界 $\le 255^{-2} \approx 1.5 \times 10^{-5}$，生产可设 $k=4$ 达 $2.4 \times 10^{-10}$）。

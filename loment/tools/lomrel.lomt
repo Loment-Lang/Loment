@@ -324,6 +324,9 @@ tools/pangu_hw.py
 tools/pangu_rtl.py
 tools/pangu_walls.py
 tools/pangu_hw_test.py
+tools/pangu_ai.py
+tools/pangu_perf.py
+tools/pangu_part2_test.py
 tools/loment_segv.py
 tools/loment_segv_test.py
 tools/lvm_perf_test.py

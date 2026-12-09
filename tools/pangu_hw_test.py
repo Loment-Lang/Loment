@@ -539,10 +539,10 @@ def test_pangu_walls_h1_to_h6_and_c7_c9_differential():
 
 @test
 def test_pangu_walls_h5_claim_coverage_complete():
-    """`docs/359` H5: 全部 14 条声明（C1–C10 × W1–W6 × PH1）均对应 `tools/ci.py` 已登记门禁套件。"""
+    """`docs/359` H5: 全部声明（C1–C10 × W1–W6 × PH1/PH2）均对应 `tools/ci.py` 已登记门禁套件。"""
     h5 = PW.h5_claim_coverage_matrix()
     assert h5["ok"], f"H5 missing CI registrations: {h5['missing']}"
-    assert h5["covered"] == h5["claims"] == 14
+    assert h5["covered"] == h5["claims"] and h5["claims"] >= 14
 
 
 @test

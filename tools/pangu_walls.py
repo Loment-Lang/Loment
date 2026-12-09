@@ -43,7 +43,10 @@ VERIFIER_BUDGETS: dict[str, int] = {
     "tools/pangu_hw.py": 128 * 1024,
     "tools/pangu_rtl.py": 128 * 1024,
     "tools/pangu_walls.py": 64 * 1024,
+    "tools/pangu_ai.py": 64 * 1024,
+    "tools/pangu_perf.py": 128 * 1024,
     "loment/tools/lomreceipt.lomt": 32 * 1024,
+    "loment/tools/lompangu.lomt": 128 * 1024,
 }
 
 
@@ -238,6 +241,7 @@ def h5_claim_coverage_matrix() -> dict:
         "W2_W3_dismemory_and_ol_not_h": "ol_probe_test",
         "W4_W5_W6_post_hardware_quorum": "epistemic_substrate_test",
         "PH1_nextgen_silicon_and_rtl": "pangu_hw_test",
+        "PH2_ai_and_perf_substrate": "pangu_part2_test",
     }
     missing = {k: v for k, v in mapping.items() if v not in registered}
     return {

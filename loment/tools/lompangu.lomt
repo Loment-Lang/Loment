@@ -1,0 +1,2088 @@
+// lompangu.lomt — 盘古计划 Part I + Part II 的**原生自举 Loment 孪生实现**（`docs/390` · `docs/391` · `docs/392`）
+//
+// 目标：由自举种子链（`stage1` → `lomelf` 原生 PE/ELF）编译，零 Python 运行期依赖，
+// 在 Part I 与 Part II 全部核心子命令上与 Python 参考实现逐位/逐判据一致：
+//   Part I : h1-wall | noninterference | hgen | ph1-isa | zcr-shape | rtl-lint | ecb-gate
+//   Part II: merkle | pipe-cost | tensor | agent-cage
+//
+// 依赖：仅标准核 `mem` + `sha256`（单块 brk 内存布局，无全局可变状态）。
+
+module lompangu
+choose runtime
+
+use mem
+use sha256
+
+// ================================================================ 内存区段偏移（共 1 MiB）
+// 0 .. 16384        : /proc/self/cmdline
+// 16384 .. 278528   : 输入文件缓冲（256 KiB）
+// 278528 .. 279552  : sha256 状态（1024 B）
+// 279552 .. 279680  : 摘要 32 B + hex 64 B + 临时 32 B
+// 279680 .. 312448  : 输出/事件拼装缓冲（32 KiB）
+// 312448 .. 377984  : 默克尔叶池（最多 1024 片 × 64 B = 64 KiB）
+// 377984 .. 443520  : 默克尔下一层池（64 KiB）
+// 443520 .. 705664  : 张量矩阵 A/B/C_raw/C_q16 与向量区（256 KiB）
+// 705664 .. 709760  : 杂项临时区（4 KiB）
+
+fn exit_now(code: u64) {
+    syscall4(60, code, 0, 0);
+}
+
+fn brk_arena(size: u64) -> ptr {
+    let cur: i64 = syscall4(12, 0, 0, 0);
+    if cur <= 0 {
+        return 0 as ptr;
+    }
+    let hi: i64 = syscall4(12, (cur as u64) + size, 0, 0);
+    if hi < 0 {
+        return 0 as ptr;
+    }
+    return cur as ptr;
+}
+
+fn fd_write(fd: u64, buf: ptr, len: u64) {
+    let done: u64 = 0;
+    while done < len {
+        let n: i64 = syscall4(1, fd, (buf as u64) + done, len - done);
+        if n <= 0 {
+            break;
+        }
+        done = done + (n as u64);
+    }
+}
+
+fn put_s(fd: u64, s: str) {
+    fd_write(fd, str_ptr(s), str_len(s) as u64);
+}
+
+fn fd_read_file(fd: u64, dst: ptr, limit: u64) -> i64 {
+    let got: u64 = 0;
+    while got < limit {
+        let n: i64 = syscall4(0, fd, (dst as u64) + got, limit - got);
+        if n < 0 {
+            return -1;
+        }
+        if n == 0 {
+            break;
+        }
+        got = got + (n as u64);
+    }
+    return got as i64;
+}
+
+fn st64(base: ptr, off: u32, v: u64) {
+    mem_store32(base, off, (v & 4294967295) as u32);
+    mem_store32(base, off + 4, ((v >> 32) & 4294967295) as u32);
+}
+
+fn ld64(base: ptr, off: u32) -> u64 {
+    let lo: u64 = mem_load32(base, off) as u64;
+    let hi: u64 = mem_load32(base, off + 4) as u64;
+    return lo | (hi << 32);
+}
+
+// ================================================================ 缓冲格式化与数字解析
+
+fn buf_push_byte(dst: ptr, pos: u32, b: u32) -> u32 {
+    store8(dst, pos, b as u8);
+    return pos + 1;
+}
+
+fn buf_push_str(dst: ptr, pos: u32, s: str) -> u32 {
+    let n: u32 = str_len(s);
+    mem_copy(ptr_add(dst, pos), str_ptr(s), n);
+    return pos + n;
+}
+
+fn buf_push_u64(dst: ptr, pos: u32, v: u64) -> u32 {
+    if v == 0 {
+        store8(dst, pos, 48 as u8);
+        return pos + 1;
+    }
+    let start: u32 = pos;
+    let cur: u64 = v;
+    let p: u32 = pos;
+    while cur > 0 {
+        let d: u64 = cur % 10;
+        store8(dst, p, (48 + d) as u8);
+        p = p + 1;
+        cur = cur / 10;
+    }
+    let lo: u32 = start;
+    let hi: u32 = p - 1;
+    while lo < hi {
+        let a: u32 = load8(dst, lo);
+        let b: u32 = load8(dst, hi);
+        store8(dst, lo, b as u8);
+        store8(dst, hi, a as u8);
+        lo = lo + 1;
+        hi = hi - 1;
+    }
+    return p;
+}
+
+fn buf_push_i64(dst: ptr, pos: u32, v: i64) -> u32 {
+    if v < 0 {
+        store8(dst, pos, 45 as u8);
+        let mag: u64 = (0 - v) as u64;
+        return buf_push_u64(dst, pos + 1, mag);
+    }
+    return buf_push_u64(dst, pos, v as u64);
+}
+
+fn parse_i64_slice(buf: ptr, s: u32, e: u32) -> i64 {
+    if s >= e {
+        return 0;
+    }
+    let neg: u32 = 0;
+    let i: u32 = s;
+    if load8(buf, i) == 45 {
+        neg = 1;
+        i = i + 1;
+    }
+    let acc: u64 = 0;
+    while i < e {
+        let ch: u32 = load8(buf, i);
+        if ch < 48 || ch > 57 {
+            break;
+        }
+        acc = acc * 10 + ((ch - 48) as u64);
+        i = i + 1;
+    }
+    if neg == 1 {
+        return 0 - (acc as i64);
+    }
+    return acc as i64;
+}
+
+fn arg_span(abuf: ptr, alen: u32, want: u32, out_start: ptr) -> i64 {
+    let i: u32 = 0;
+    let idx: u32 = 0;
+    while i < alen {
+        let st: u32 = i;
+        while i < alen && load8(abuf, i) != 0 {
+            i = i + 1;
+        }
+        if idx == want {
+            mem_store32(out_start, 0, st);
+            return (i - st) as i64;
+        }
+        i = i + 1;
+        idx = idx + 1;
+    }
+    return -1;
+}
+
+fn slice_eq_lit(buf: ptr, s: u32, n: u32, lit: str) -> bool {
+    if n != str_len(lit) {
+        return false;
+    }
+    return mem_eq(ptr_add(buf, s), str_ptr(lit), n);
+}
+
+fn slice_starts_lit(buf: ptr, s: u32, e: u32, lit: str) -> bool {
+    let n: u32 = str_len(lit);
+    if s + n > e {
+        return false;
+    }
+    return mem_eq(ptr_add(buf, s), str_ptr(lit), n);
+}
+
+fn slice_find_lit(buf: ptr, s: u32, e: u32, lit: str) -> i64 {
+    let n: u32 = str_len(lit);
+    if n == 0 || s + n > e {
+        return -1;
+    }
+    let lim: u32 = e - n;
+    let i: u32 = s;
+    let p: ptr = str_ptr(lit);
+    while i <= lim {
+        if mem_eq(ptr_add(buf, i), p, n) {
+            return i as i64;
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+fn is_ident_ch(c: u32) -> bool {
+    if c >= 48 && c <= 57 { return true; }
+    if c >= 65 && c <= 90 { return true; }
+    if c >= 97 && c <= 122 { return true; }
+    if c == 95 { return true; }
+    return false;
+}
+
+fn slice_has_word(buf: ptr, s: u32, e: u32, word: str) -> bool {
+    let n: u32 = str_len(word);
+    if n == 0 || s + n > e {
+        return false;
+    }
+    let lim: u32 = e - n;
+    let i: u32 = s;
+    let p: ptr = str_ptr(word);
+    while i <= lim {
+        if mem_eq(ptr_add(buf, i), p, n) {
+            let left_ok: bool = (i == s) || (!is_ident_ch(load8(buf, i - 1)));
+            let right_ok: bool = (i + n == e) || (!is_ident_ch(load8(buf, i + n)));
+            if left_ok && right_ok {
+                return true;
+            }
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn sha256_hex_buf(mem: ptr, data: ptr, n: u32, out_hex: ptr) {
+    let sh: ptr = ptr_add(mem, 278528);
+    let dig: ptr = ptr_add(mem, 279552);
+    sha_init(sh);
+    sha_update(sh, data, n);
+    sha_final(sh, dig);
+    hex_dig(dig, out_hex);
+}
+
+fn open_read_arg(mem: ptr, abuf: ptr, alen: u32, arg_i: u32) -> i64 {
+    let sp: ptr = ptr_add(mem, 705664);
+    let al: i64 = arg_span(abuf, alen, arg_i, sp);
+    if al <= 0 {
+        return -1;
+    }
+    let st: u32 = mem_load32(sp, 0);
+    let fd: i64 = syscall4(257, (0 as u64) - 100, ptr_add(abuf, st) as u64, 0);
+    if fd < 0 {
+        return -1;
+    }
+    let fbuf: ptr = ptr_add(mem, 16384);
+    let cap_f: u64 = 262144;
+    let flen: i64 = fd_read_file(fd as u64, fbuf, cap_f);
+    syscall4(3, fd as u64, 0, 0);
+    if flen < 0 || (flen as u64) >= cap_f {
+        put_s(2, "lompangu: input file missing or exceeds 256KiB\n");
+        return -1;
+    }
+    return flen;
+}
+
+fn parse_arg_i64(mem: ptr, abuf: ptr, alen: u32, arg_i: u32) -> i64 {
+    let sp: ptr = ptr_add(mem, 705664);
+    let al: i64 = arg_span(abuf, alen, arg_i, sp);
+    if al <= 0 {
+        return 0;
+    }
+    let st: u32 = mem_load32(sp, 0);
+    return parse_i64_slice(abuf, st, st + (al as u32));
+}
+
+// ================================================================ Part I #1: h1-wall
+
+fn cmd_h1_wall(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let arena: u64 = parse_arg_i64(mem, abuf, alen, 2) as u64;
+    let allocs: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let rz: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let sh: u64 = arena / 8;
+    let rtot: u64 = allocs * rz * 2;
+    let tot: u64 = sh + rtot;
+    let exc: u64 = 0;
+    if tot > 0 { exc = 1; }
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    p = buf_push_str(out, p, "shadow=");
+    p = buf_push_u64(out, p, sh);
+    p = buf_push_str(out, p, " redzone=");
+    p = buf_push_u64(out, p, rtot);
+    p = buf_push_str(out, p, " total=");
+    p = buf_push_u64(out, p, tot);
+    p = buf_push_str(out, p, " exceeds=");
+    p = buf_push_u64(out, p, exc);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part I #2: noninterference (S7 HISO)
+
+fn run_prime_probe_once(mem: ptr, secret: u64, legacy: u32, out_leak: ptr) -> u64 {
+    let sets_n: u32 = 16;
+    let l1: ptr = ptr_add(mem, 706000);
+    let s: u32 = 0;
+    while s < sets_n {
+        mem_store32(l1, s * 4, 1);
+        s = s + 1;
+    }
+    let sec_idx: u32 = (secret & 15) as u32;
+    if legacy == 1 {
+        mem_store32(l1, sec_idx * 4, 0);
+    }
+    let tot: u64 = 0;
+    let leak: i64 = -1;
+    s = 0;
+    while s < sets_n {
+        let lat: u64 = 1;
+        if legacy == 1 {
+            if mem_load32(l1, s * 4) != 1 {
+                lat = 13;
+                if leak < 0 {
+                    leak = s as i64;
+                }
+            }
+            mem_store32(l1, s * 4, 1);
+        }
+        tot = tot + lat;
+        s = s + 1;
+    }
+    st64(out_leak, 0, leak as u64);
+    return tot;
+}
+
+fn cmd_noninterference(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let sa: u64 = parse_arg_i64(mem, abuf, alen, 2) as u64;
+    let sb: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let ml: i64 = arg_span(abuf, alen, 4, sp);
+    let ms: u32 = mem_load32(sp, 0);
+    let legacy: u32 = 0;
+    if ml > 0 && slice_eq_lit(abuf, ms, ml as u32, "legacy") {
+        legacy = 1;
+    }
+    let lk_a: ptr = ptr_add(mem, 706200);
+    let lk_b: ptr = ptr_add(mem, 706208);
+    let ta: u64 = run_prime_probe_once(mem, sa, legacy, lk_a);
+    let tb: u64 = run_prime_probe_once(mem, sb, legacy, lk_b);
+    let la: i64 = ld64(lk_a, 0) as i64;
+    let lb: i64 = ld64(lk_b, 0) as i64;
+    let delta: u64 = 0;
+    if ta >= tb { delta = ta - tb; } else { delta = tb - ta; }
+    let ok: u64 = 0;
+    if ta == tb && la == lb { ok = 1; }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    p = buf_push_str(out, p, "ok=");
+    p = buf_push_u64(out, p, ok);
+    p = buf_push_str(out, p, " delta=");
+    p = buf_push_u64(out, p, delta);
+    p = buf_push_str(out, p, " tot_a=");
+    p = buf_push_u64(out, p, ta);
+    p = buf_push_str(out, p, " tot_b=");
+    p = buf_push_u64(out, p, tb);
+    p = buf_push_str(out, p, " leak_a=");
+    p = buf_push_i64(out, p, la);
+    p = buf_push_str(out, p, " leak_b=");
+    p = buf_push_i64(out, p, lb);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    if ok == 1 { return 0; }
+    return 1;
+}
+
+// ================================================================ Part I #3: hgen (S6 硬件与门衰减)
+
+fn cmd_hgen(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let p_mask: u64 = parse_arg_i64(mem, abuf, alen, 2) as u64;
+    let req_mask: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let p_heap: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let c_heap: u64 = parse_arg_i64(mem, abuf, alen, 5) as u64;
+    let p_step: u64 = parse_arg_i64(mem, abuf, alen, 6) as u64;
+    let c_step: u64 = parse_arg_i64(mem, abuf, alen, 7) as u64;
+    let depth: u64 = parse_arg_i64(mem, abuf, alen, 8) as u64;
+    let max_d: u64 = parse_arg_i64(mem, abuf, alen, 9) as u64;
+    let strict: u64 = parse_arg_i64(mem, abuf, alen, 10) as u64;
+
+    // CAP_SPAWN = 1 << 5 = 32 (同 pangu_hw.py)
+    let cap_spawn: u64 = 32;
+    let ok: u32 = 1;
+    if (p_mask & cap_spawn) == 0 { ok = 0; }
+    if depth + 1 > max_d { ok = 0; }
+    if c_heap > p_heap || c_step > p_step { ok = 0; }
+    let child_mask: u64 = p_mask & req_mask;
+    if strict == 1 && child_mask != req_mask { ok = 0; }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if ok == 1 {
+        p = buf_push_str(out, p, "ok child_mask=");
+        p = buf_push_u64(out, p, child_mask);
+        p = buf_push_byte(out, p, 10);
+        fd_write(1, out, p as u64);
+        return 0;
+    }
+    p = buf_push_str(out, p, "fault F07\n");
+    fd_write(1, out, p as u64);
+    return 1;
+}
+
+// ================================================================ Part I #4 & #5: ph1-isa & zcr-shape
+
+fn strip_ir_comment_end(buf: ptr, s: u32, e: u32) -> u32 {
+    let in_q: u32 = 0;
+    let i: u32 = s;
+    let lim: u32 = e;
+    while i < e {
+        let ch: u32 = load8(buf, i);
+        if in_q == 1 {
+            if ch == 92 && i + 1 < e {
+                i = i + 2;
+                continue;
+            }
+            if ch == 34 { in_q = 0; }
+        } else {
+            if ch == 34 { in_q = 1; }
+            else if ch == 59 {
+                lim = i;
+                break;
+            }
+        }
+        i = i + 1;
+    }
+    while lim > s && (load8(buf, lim - 1) == 32 || load8(buf, lim - 1) == 9 || load8(buf, lim - 1) == 13) {
+        lim = lim - 1;
+    }
+    return lim;
+}
+
+fn trim_left(buf: ptr, s: u32, e: u32) -> u32 {
+    let i: u32 = s;
+    while i < e && (load8(buf, i) == 32 || load8(buf, i) == 9) {
+        i = i + 1;
+    }
+    return i;
+}
+
+fn body_after_assign(buf: ptr, s: u32, e: u32) -> u32 {
+    if s < e && load8(buf, s) == 37 {
+        let eq: i64 = slice_find_lit(buf, s, e, "=");
+        if eq >= 0 {
+            return trim_left(buf, (eq as u32) + 1, e);
+        }
+    }
+    return s;
+}
+
+fn cmd_ph1_isa(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let flen: i64 = open_read_arg(mem, abuf, alen, 2);
+    if flen < 0 { return 2; }
+    let fbuf: ptr = ptr_add(mem, 16384);
+    let total: u32 = flen as u32;
+    let pos: u32 = 0;
+    let in_fn: u32 = 0;
+    let in_sw: u32 = 0;
+    let c0: u64 = 0;
+    let c1: u64 = 0;
+    let c2: u64 = 0;
+    let c3: u64 = 0;
+
+    while pos < total {
+        let ls: u32 = pos;
+        while pos < total && load8(fbuf, pos) != 10 { pos = pos + 1; }
+        let le: u32 = strip_ir_comment_end(fbuf, ls, pos);
+        if pos < total { pos = pos + 1; }
+        let s: u32 = trim_left(fbuf, ls, le);
+        if s >= le { continue; }
+        if in_fn == 0 {
+            if slice_starts_lit(fbuf, s, le, "define ") && load8(fbuf, le - 1) == 123 {
+                in_fn = 1;
+            }
+            continue;
+        }
+        if slice_eq_lit(fbuf, s, le - s, "}") {
+            in_fn = 0;
+            in_sw = 0;
+            continue;
+        }
+        if in_sw == 1 {
+            if slice_find_lit(fbuf, s, le, "]") >= 0 { in_sw = 0; }
+            continue;
+        }
+        // 跳过基本块标签 `lbl:`
+        if load8(fbuf, le - 1) == 58 && slice_find_lit(fbuf, s, le, " ") < 0 {
+            continue;
+        }
+        let bs: u32 = body_after_assign(fbuf, s, le);
+        if slice_starts_lit(fbuf, bs, le, "switch ") && slice_find_lit(fbuf, bs, le, "]") < 0 {
+            in_sw = 1;
+        }
+        // 与 pangu_hw.decode_op_class 逐条对齐
+        if slice_starts_lit(fbuf, bs, le, "call ") {
+            if slice_find_lit(fbuf, bs, le, "\"syscall\"") >= 0 || slice_find_lit(fbuf, bs, le, "@llvm.trap") >= 0 {
+                c2 = c2 + 1;
+            } else if slice_find_lit(fbuf, bs, le, "@__loment_alloc") >= 0 || slice_find_lit(fbuf, bs, le, "@__loment_free") >= 0 {
+                c1 = c1 + 1;
+            } else {
+                c0 = c0 + 1;
+            }
+        } else if slice_starts_lit(fbuf, bs, le, "alloca ")
+            || slice_starts_lit(fbuf, bs, le, "load ")
+            || slice_starts_lit(fbuf, bs, le, "store ")
+            || slice_starts_lit(fbuf, bs, le, "getelementptr ")
+            || slice_starts_lit(fbuf, bs, le, "atomicrmw ")
+            || slice_starts_lit(fbuf, bs, le, "ptrtoint ")
+            || slice_starts_lit(fbuf, bs, le, "inttoptr ") {
+            c1 = c1 + 1;
+        } else {
+            c0 = c0 + 1;
+        }
+    }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    p = buf_push_str(out, p, "c0=");
+    p = buf_push_u64(out, p, c0);
+    p = buf_push_str(out, p, " c1=");
+    p = buf_push_u64(out, p, c1);
+    p = buf_push_str(out, p, " c2=");
+    p = buf_push_u64(out, p, c2);
+    p = buf_push_str(out, p, " c3=");
+    p = buf_push_u64(out, p, c3);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+fn cmd_zcr_shape(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let flen: i64 = open_read_arg(mem, abuf, alen, 2);
+    if flen < 0 { return 2; }
+    let sp: ptr = ptr_add(mem, 705664);
+    let al3: i64 = arg_span(abuf, alen, 3, sp);
+    let allow_exit: u32 = 0;
+    if al3 > 0 && slice_eq_lit(abuf, mem_load32(sp, 0), al3 as u32, "--allow-exit-syscall") {
+        allow_exit = 1;
+    }
+    let fbuf: ptr = ptr_add(mem, 16384);
+    let total: u32 = flen as u32;
+    let pos: u32 = 0;
+    let in_fn: u32 = 0;
+    let is_internal: u32 = 0;
+    let cond_br: u64 = 0;
+    let blockers: u64 = 0;
+
+    while pos < total {
+        let ls: u32 = pos;
+        while pos < total && load8(fbuf, pos) != 10 { pos = pos + 1; }
+        let le: u32 = strip_ir_comment_end(fbuf, ls, pos);
+        if pos < total { pos = pos + 1; }
+        let s: u32 = trim_left(fbuf, ls, le);
+        if s >= le { continue; }
+        if in_fn == 0 {
+            if slice_starts_lit(fbuf, s, le, "declare ") {
+                if slice_find_lit(fbuf, s, le, "@clone(") >= 0
+                    || slice_find_lit(fbuf, s, le, "@pthread_create(") >= 0
+                    || slice_find_lit(fbuf, s, le, "@thread_spawn(") >= 0
+                    || slice_find_lit(fbuf, s, le, "@__loment_thread_") >= 0 {
+                    blockers = blockers + 1;
+                }
+            } else if slice_starts_lit(fbuf, s, le, "define ") && load8(fbuf, le - 1) == 123 {
+                in_fn = 1;
+                is_internal = 0;
+                if slice_find_lit(fbuf, s, le, "@__loment_") >= 0 {
+                    is_internal = 1;
+                }
+            }
+            continue;
+        }
+        if slice_eq_lit(fbuf, s, le - s, "}") { in_fn = 0; continue; }
+        let bs: u32 = body_after_assign(fbuf, s, le);
+        if slice_starts_lit(fbuf, bs, le, "indirectbr ") {
+            blockers = blockers + 1;
+        } else if slice_starts_lit(fbuf, bs, le, "select ") && slice_find_lit(fbuf, bs, le, ", ptr ") >= 0 {
+            blockers = blockers + 1;
+        } else if slice_starts_lit(fbuf, bs, le, "call ") {
+            if slice_find_lit(fbuf, bs, le, "\"syscall\"") >= 0 {
+                let is_exit60: bool = slice_find_lit(fbuf, bs, le, "(i64 60,") >= 0;
+                if is_internal == 0 && !(allow_exit == 1 && is_exit60) {
+                    blockers = blockers + 1;
+                }
+            } else if slice_find_lit(fbuf, bs, le, "@clone(") >= 0
+                || slice_find_lit(fbuf, bs, le, "@pthread_create(") >= 0
+                || slice_find_lit(fbuf, bs, le, "@thread_spawn(") >= 0
+                || slice_find_lit(fbuf, bs, le, "@__loment_thread_") >= 0 {
+                blockers = blockers + 1;
+            } else if slice_find_lit(fbuf, bs, le, " @") < 0
+                && slice_find_lit(fbuf, bs, le, " asm ") < 0
+                && slice_find_lit(fbuf, bs, le, " %") >= 0 {
+                blockers = blockers + 1;
+            }
+        } else if slice_starts_lit(fbuf, bs, le, "br i1 ") {
+            cond_br = cond_br + 1;
+        }
+    }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if blockers == 0 {
+        p = buf_push_str(out, p, "ok cond_br=");
+        p = buf_push_u64(out, p, cond_br);
+        p = buf_push_byte(out, p, 10);
+        fd_write(1, out, p as u64);
+        return 0;
+    }
+    p = buf_push_str(out, p, "reject blockers=");
+    p = buf_push_u64(out, p, blockers);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 1;
+}
+
+// ================================================================ Part I #6 + Part II O4: rtl-lint
+
+fn cmd_rtl_lint(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let flen: i64 = open_read_arg(mem, abuf, alen, 2);
+    if flen < 0 { return 2; }
+    let fbuf: ptr = ptr_add(mem, 16384);
+    let total: u32 = flen as u32;
+    let viol: u64 = 0;
+
+    if slice_has_word(fbuf, 0, total, "flat_ram") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "global_mem") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "global_ram") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "addr_bus") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "mem_addr") { viol = viol + 1; }
+    if slice_find_lit(fbuf, 0, total, "// NO GLOBAL ADDRESS BUS") < 0 { viol = viol + 1; }
+    if slice_find_lit(fbuf, 0, total, "// RUNTIME_TAG_BITS = 0") < 0 { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "tag_ram") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "cap_tag") { viol = viol + 1; }
+    if slice_has_word(fbuf, 0, total, "tag_bits") { viol = viol + 1; }
+
+    let pos: u32 = 0;
+    let in_q: u32 = 0;
+    let q_depth: i64 = 0;
+    let saw_commit: u32 = 0;
+    let bp_depth: i64 = 0;
+    let in_bp_else: u32 = 0;
+    let banks: u64 = 0;
+
+    while pos < total {
+        let ls: u32 = pos;
+        while pos < total && load8(fbuf, pos) != 10 { pos = pos + 1; }
+        let le: u32 = pos;
+        if pos < total { pos = pos + 1; }
+        if le > ls && load8(fbuf, le - 1) == 13 { le = le - 1; }
+        let s: u32 = trim_left(fbuf, ls, le);
+        if s >= le { continue; }
+
+        if slice_starts_lit(fbuf, s, le, "reg [63:0] bank_") && slice_find_lit(fbuf, s, le, "[0:") >= 0 {
+            banks = banks + 1;
+        }
+        if slice_starts_lit(fbuf, s, le, "if (eg_quorum_ok)") {
+            in_q = 1;
+            q_depth = 1;
+            continue;
+        }
+        if in_q == 1 {
+            if slice_find_lit(fbuf, s, le, "begin") >= 0 && !slice_starts_lit(fbuf, s, le, "end") {
+                q_depth = q_depth + 1;
+            }
+            if slice_starts_lit(fbuf, s, le, "end") {
+                q_depth = q_depth - 1;
+                if q_depth <= 0 { in_q = 0; }
+            }
+        }
+        if slice_find_lit(fbuf, s, le, "eg_committed <= 1'b1") >= 0 {
+            if in_q == 1 { saw_commit = 1; } else { viol = viol + 1; }
+        }
+        if slice_find_lit(fbuf, s, le, "eg_rc_out <= eg_rc_buf") >= 0 && in_q == 0 {
+            viol = viol + 1;
+        }
+        if slice_starts_lit(fbuf, s, le, "if (witness_fifo_full)") {
+            bp_depth = 1;
+            in_bp_else = 0;
+            continue;
+        }
+        if bp_depth > 0 {
+            if slice_find_lit(fbuf, s, le, "else begin") >= 0 {
+                in_bp_else = 1;
+            } else if slice_eq_lit(fbuf, s, le - s, "end") {
+                bp_depth = bp_depth - 1;
+                if bp_depth <= 0 { in_bp_else = 0; }
+            }
+        }
+        if slice_find_lit(fbuf, s, le, "tnt_valid <= 1'b1") >= 0 && in_bp_else == 0 {
+            viol = viol + 1;
+        }
+    }
+    if saw_commit == 0 { viol = viol + 1; }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if viol == 0 {
+        p = buf_push_str(out, p, "ok banks=");
+        p = buf_push_u64(out, p, banks);
+        p = buf_push_byte(out, p, 10);
+        fd_write(1, out, p as u64);
+        return 0;
+    }
+    p = buf_push_str(out, p, "err violations=");
+    p = buf_push_u64(out, p, viol);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 1;
+}
+
+// ================================================================ Part I #7: ecb-gate (S3/Q1)
+
+fn cmd_ecb_gate(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let rc_a: i64 = parse_arg_i64(mem, abuf, alen, 2);
+    let rc_b: i64 = parse_arg_i64(mem, abuf, alen, 3);
+    let same_h: i64 = parse_arg_i64(mem, abuf, alen, 4);
+    let trunc: i64 = parse_arg_i64(mem, abuf, alen, 5);
+    let same_e: i64 = parse_arg_i64(mem, abuf, alen, 6);
+    let flt_b: i64 = parse_arg_i64(mem, abuf, alen, 7);
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if trunc == 0 && rc_a == rc_b && same_h == 1 && same_e == 1 && flt_b == 0 {
+        p = buf_push_str(out, p, "COMMIT rc=");
+        p = buf_push_i64(out, p, rc_b);
+        p = buf_push_byte(out, p, 10);
+        fd_write(1, out, p as u64);
+        return 0;
+    }
+    p = buf_push_str(out, p, "SQUASH rc=");
+    p = buf_push_i64(out, p, rc_b);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 1;
+}
+
+// ================================================================ Part II O2: merkle（逐字节 64-hex SHA-256 同答）
+
+fn cmd_merkle(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let chunk_sz: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let n_ev: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let tamper_i: i64 = parse_arg_i64(mem, abuf, alen, 4);
+    if chunk_sz == 0 { return 2; }
+
+    let cbuf: ptr = ptr_add(mem, 279680);
+    let leaves: ptr = ptr_add(mem, 312448);
+    let next_l: ptr = ptr_add(mem, 377984);
+    let max_leaves: u32 = 1024;
+    let n_leaves: u32 = 0;
+    let hashes: u64 = 0;
+
+    let k: u32 = 0;
+    while k < n_ev {
+        let p: u32 = 0;
+        p = buf_push_byte(cbuf, p, 91); // '['
+        let cnt: u32 = 0;
+        while cnt < chunk_sz && k < n_ev {
+            if cnt > 0 { p = buf_push_byte(cbuf, p, 44); }
+            p = buf_push_str(cbuf, p, "[\"f:b#");
+            p = buf_push_u64(cbuf, p, k as u64);
+            if (k as i64) == tamper_i {
+                p = buf_push_str(cbuf, p, "\",\"sub\"]");
+            } else {
+                p = buf_push_str(cbuf, p, "\",\"add\"]");
+            }
+            cnt = cnt + 1;
+            k = k + 1;
+        }
+        p = buf_push_byte(cbuf, p, 93); // ']'
+        if n_leaves >= max_leaves {
+            put_s(2, "lompangu: merkle leaf limit exceeded\n");
+            return 2;
+        }
+        sha256_hex_buf(mem, cbuf, p, ptr_add(leaves, n_leaves * 64));
+        n_leaves = n_leaves + 1;
+        hashes = hashes + 1;
+    }
+
+    let cur_ptr: ptr = leaves;
+    let dst_ptr: ptr = next_l;
+    let cur_n: u32 = n_leaves;
+    let pair_buf: ptr = ptr_add(mem, 706400);
+    let hex_len: u32 = 64;
+
+    if cur_n == 0 {
+        let emp: str = "EMPTY_WITNESS";
+        sha256_hex_buf(mem, str_ptr(emp), str_len(emp), ptr_add(mem, 279584));
+        hashes = hashes + 1;
+    } else {
+        while cur_n > 1 {
+            let nxt_n: u32 = 0;
+            let idx: u32 = 0;
+            while idx < cur_n {
+                let left_p: ptr = ptr_add(cur_ptr, idx * hex_len);
+                let right_i: u32 = idx + 1;
+                if right_i >= cur_n { right_i = idx; }
+                let right_p: ptr = ptr_add(cur_ptr, right_i * hex_len);
+                mem_copy(pair_buf, left_p, hex_len);
+                store8(pair_buf, hex_len, 124 as u8); // '|'
+                mem_copy(ptr_add(pair_buf, hex_len + 1), right_p, hex_len);
+                sha256_hex_buf(mem, pair_buf, hex_len * 2 + 1, ptr_add(dst_ptr, nxt_n * hex_len));
+                nxt_n = nxt_n + 1;
+                hashes = hashes + 1;
+                idx = idx + 2;
+            }
+            let tmp_p: ptr = cur_ptr;
+            cur_ptr = dst_ptr;
+            dst_ptr = tmp_p;
+            cur_n = nxt_n;
+        }
+        // 最终根：{"count":<n_ev>,"merkle":"<64hex>","tnt":""}
+        let fp: u32 = 0;
+        fp = buf_push_str(cbuf, fp, "{\"count\":");
+        fp = buf_push_u64(cbuf, fp, n_ev as u64);
+        fp = buf_push_str(cbuf, fp, ",\"merkle\":\"");
+        mem_copy(ptr_add(cbuf, fp), cur_ptr, hex_len);
+        fp = fp + hex_len;
+        fp = buf_push_str(cbuf, fp, "\",\"tnt\":\"\"}");
+        sha256_hex_buf(mem, cbuf, fp, ptr_add(mem, 279584));
+        hashes = hashes + 1;
+    }
+
+    let op: u32 = 0;
+    op = buf_push_str(cbuf, op, "root=");
+    mem_copy(ptr_add(cbuf, op), ptr_add(mem, 279584), hex_len);
+    op = op + hex_len;
+    op = buf_push_str(cbuf, op, " hashes=");
+    op = buf_push_u64(cbuf, op, hashes);
+    op = buf_push_byte(cbuf, op, 10);
+    fd_write(1, cbuf, op as u64);
+    return 0;
+}
+
+// ================================================================ Part II O3: pipe-cost
+
+fn cmd_pipe_cost(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let ta: u64 = parse_arg_i64(mem, abuf, alen, 2) as u64;
+    let tb: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let ep_sz: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let glat: u64 = parse_arg_i64(mem, abuf, alen, 5) as u64;
+    if ep_sz == 0 { return 2; }
+    let epochs: u64 = (ta + ep_sz - 1) / ep_sz;
+    if epochs == 0 { epochs = 1; }
+    let tail: u64 = tb;
+    if epochs > 1 {
+        tail = tb - (epochs - 1) * ep_sz;
+    }
+    let serial: u64 = ta + tb + glat;
+    let pipe: u64 = ta + tail + glat;
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    p = buf_push_str(out, p, "epochs=");
+    p = buf_push_u64(out, p, epochs);
+    p = buf_push_str(out, p, " serial=");
+    p = buf_push_u64(out, p, serial);
+    p = buf_push_str(out, p, " pipelined=");
+    p = buf_push_u64(out, p, pipe);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part II A1: 确定性 Q16.16 TensorBank + Freivalds O(n²)
+
+fn shift_q16_floor(v: i64) -> i64 {
+    if v >= 0 {
+        return ((v as u64) >> 16) as i64;
+    }
+    let mag: u64 = (0 - v) as u64;
+    let q: u64 = (mag + 65535) >> 16;
+    return 0 - (q as i64);
+}
+
+fn fill_det_matrix(dst: ptr, n: u32, seed: u64) {
+    let mul: u64 = 6364136223846793005;
+    let inc: u64 = 1442695040888963407;
+    let state: u64 = seed * mul + inc;
+    let total: u32 = n * n;
+    let i: u32 = 0;
+    while i < total {
+        state = state * mul + inc;
+        let r: u64 = (state >> 32) % 513;
+        let raw: i64 = (r as i64) - 256;
+        let val: i64 = raw * 1024;
+        st64(dst, i * 8, val as u64);
+        i = i + 1;
+    }
+}
+
+fn derive_pos_vec(mem: ptr, seed_hex: ptr, n: u32, rd: u32, out_vec: ptr) {
+    let tmp: ptr = ptr_add(mem, 706400);
+    let dig: ptr = ptr_add(mem, 279552);
+    let sh: ptr = ptr_add(mem, 278528);
+    let filled: u32 = 0;
+    let blk: u32 = 0;
+    let hex_len: u32 = 64;
+    let dig_len: u32 = 32;
+    while filled < n {
+        mem_copy(tmp, seed_hex, hex_len);
+        let p: u32 = hex_len;
+        p = buf_push_str(tmp, p, "|r=");
+        p = buf_push_u64(tmp, p, rd as u64);
+        p = buf_push_str(tmp, p, "|b=");
+        p = buf_push_u64(tmp, p, blk as u64);
+        sha_init(sh);
+        sha_update(sh, tmp, p);
+        sha_final(sh, dig);
+        let j: u32 = 0;
+        while j < dig_len && filled < n {
+            let b: u64 = (load8(dig, j) % 255) as u64 + 1;
+            st64(out_vec, filled * 8, b);
+            filled = filled + 1;
+            j = j + 1;
+        }
+        blk = blk + 1;
+    }
+}
+
+fn cmd_tensor(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let n: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let rounds: u32 = parse_arg_i64(mem, abuf, alen, 4) as u32;
+    let sp: ptr = ptr_add(mem, 705664);
+    let fl: i64 = arg_span(abuf, alen, 5, sp);
+    let fs: u32 = mem_load32(sp, 0);
+    let max_n: u32 = 48;
+    if n == 0 || n > max_n {
+        put_s(2, "lompangu: tensor n must be in 1..48\n");
+        return 2;
+    }
+
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+
+    // 故障 1: 跨租户 KV-Cache 偷读 ⇒ F08
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "kv_cross_tenant_read") {
+        p = buf_push_str(out, p, "SQUASH fault=F08 freiv=0\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // 分体区布局（每个矩阵 48*48*8 = 18432 B）
+    let mat_w: ptr = ptr_add(mem, 443520);
+    let mat_x: ptr = ptr_add(mem, 462000);
+    let mat_cr: ptr = ptr_add(mem, 480480);
+    let mat_cq: ptr = ptr_add(mem, 498960);
+    let vec_r: ptr = ptr_add(mem, 517440);
+    let vec_br: ptr = ptr_add(mem, 518000);
+    let vec_abr: ptr = ptr_add(mem, 518560);
+    let vec_cr: ptr = ptr_add(mem, 519120);
+
+    fill_det_matrix(mat_w, n, seed);
+    fill_det_matrix(mat_x, n, seed + 1);
+
+    // 密封只读权重分体 SHA-256
+    let w_seal: ptr = ptr_add(mem, 706600);
+    let w_now: ptr = ptr_add(mem, 706680);
+    sha256_hex_buf(mem, mat_w, n * n * 8, w_seal);
+
+    // 故障 2: 物理篡改密封权重 SRAM ⇒ F04
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "weight_tamper") {
+        let old0: u64 = ld64(mat_w, 0);
+        st64(mat_w, 0, old0 ^ 1);
+    }
+    sha256_hex_buf(mem, mat_w, n * n * 8, w_now);
+    let hex_len: u32 = 64;
+    if !mem_eq(w_seal, w_now, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04 freiv=0\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // Plane A: O(n³) 精确 Q16.16 矩阵乘 C = X * W
+    let i: u32 = 0;
+    while i < n {
+        let j: u32 = 0;
+        while j < n {
+            let acc: i64 = 0;
+            let t: u32 = 0;
+            while t < n {
+                let xv: i64 = ld64(mat_x, (i * n + t) * 8) as i64;
+                let wv: i64 = ld64(mat_w, (t * n + j) * 8) as i64;
+                acc = acc + xv * wv;
+                t = t + 1;
+            }
+            st64(mat_cr, (i * n + j) * 8, acc as u64);
+            st64(mat_cq, (i * n + j) * 8, shift_q16_floor(acc) as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    // 故障 3/4: 单元素 1-LSB SDC 或木马整行偏置漂移
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "sdc_single_bitflip") {
+        let mid: u32 = (n / 2) * n + (n / 2);
+        let bad_v: i64 = ((ld64(mat_cr, mid * 8)) ^ 1) as i64;
+        st64(mat_cr, mid * 8, bad_v as u64);
+        st64(mat_cq, mid * 8, shift_q16_floor(bad_v) as u64);
+    } else if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "trojan_bias_drift") {
+        let j2: u32 = 0;
+        while j2 < n {
+            let cur_q: i64 = ld64(mat_cq, j2 * 8) as i64;
+            st64(mat_cq, j2 * 8, (cur_q + 1) as u64);
+            j2 = j2 + 1;
+        }
+    }
+
+    // Plane B: 全正向量 Fiat-Shamir Freivalds O(k·n²) 核验
+    let f_seed: ptr = ptr_add(mem, 706760);
+    sha256_hex_buf(mem, mat_cr, n * n * 8, f_seed);
+
+    let f_macs: u64 = 0;
+    let rd: u32 = 0;
+    let mismatch: u32 = 0;
+    while rd < rounds {
+        derive_pos_vec(mem, f_seed, n, rd, vec_r);
+        // br = W * r
+        let t1: u32 = 0;
+        while t1 < n {
+            let acc1: i64 = 0;
+            let j1: u32 = 0;
+            while j1 < n {
+                acc1 = acc1 + (ld64(mat_w, (t1 * n + j1) * 8) as i64) * (ld64(vec_r, j1 * 8) as i64);
+                j1 = j1 + 1;
+            }
+            st64(vec_br, t1 * 8, acc1 as u64);
+            t1 = t1 + 1;
+        }
+        f_macs = f_macs + (n as u64) * (n as u64);
+
+        // abr = X * br & cr = C_raw * r
+        let i1: u32 = 0;
+        while i1 < n {
+            let a_acc: i64 = 0;
+            let c_acc: i64 = 0;
+            let k1: u32 = 0;
+            while k1 < n {
+                a_acc = a_acc + (ld64(mat_x, (i1 * n + k1) * 8) as i64) * (ld64(vec_br, k1 * 8) as i64);
+                c_acc = c_acc + (ld64(mat_cr, (i1 * n + k1) * 8) as i64) * (ld64(vec_r, k1 * 8) as i64);
+                k1 = k1 + 1;
+            }
+            st64(vec_abr, i1 * 8, a_acc as u64);
+            st64(vec_cr, i1 * 8, c_acc as u64);
+            if a_acc != c_acc {
+                mismatch = 1;
+            }
+            i1 = i1 + 1;
+        }
+        f_macs = f_macs + 2 * (n as u64) * (n as u64);
+        if mismatch == 1 { break; }
+        rd = rd + 1;
+    }
+
+    // 逐元素校验定点右移层 + 计算 ReLU 确定性校验和
+    let relu_sum: i64 = 0;
+    if mismatch == 0 {
+        let total: u32 = n * n;
+        let idx: u32 = 0;
+        while idx < total {
+            let raw_v: i64 = ld64(mat_cr, idx * 8) as i64;
+            let q_v: i64 = ld64(mat_cq, idx * 8) as i64;
+            if q_v != shift_q16_floor(raw_v) {
+                mismatch = 1;
+                break;
+            }
+            if q_v > 0 {
+                relu_sum = relu_sum + q_v;
+            }
+            idx = idx + 1;
+        }
+    }
+
+    if mismatch == 1 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH freiv=");
+        p = buf_push_u64(out, p, f_macs);
+        p = buf_push_byte(out, p, 10);
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let n64: u64 = n as u64;
+    let n3: u64 = n64 * n64 * n64;
+    p = buf_push_str(out, p, "COMMIT n=");
+    p = buf_push_u64(out, p, n64);
+    p = buf_push_str(out, p, " prover=");
+    p = buf_push_u64(out, p, n3);
+    p = buf_push_str(out, p, " naive=");
+    p = buf_push_u64(out, p, n3);
+    p = buf_push_str(out, p, " freiv=");
+    p = buf_push_u64(out, p, f_macs);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, relu_sum);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part II A2: AI 代理认识论牢笼
+
+fn has_boundary_builtin(code: str) -> bool {
+    let p: ptr = str_ptr(code);
+    let n: u32 = str_len(code);
+    if slice_has_word(p, 0, n, "syscall4") { return true; }
+    if slice_has_word(p, 0, n, "syscall6") { return true; }
+    if slice_has_word(p, 0, n, "ptr_add") { return true; }
+    if slice_has_word(p, 0, n, "ptr_sub") { return true; }
+    if slice_has_word(p, 0, n, "str_ptr") { return true; }
+    if slice_has_word(p, 0, n, "ptrtoint") { return true; }
+    if slice_has_word(p, 0, n, "inttoptr") { return true; }
+    return false;
+}
+
+fn eval_cage_case(
+    capmask: u64,
+    eff_mask: u64,
+    step_budget: u64,
+    token_budget: u64,
+    code: str,
+    steps: u64,
+    tokens: u64,
+    same_digest: u32,
+    eff_req_bit: u64,
+    taint_sensitive: u32,
+    tainted: u32,
+    n_eff: u64,
+    out: ptr
+) -> u64 {
+    let bad: u32 = 0;
+    if steps > step_budget || tokens > token_budget { bad = 1; }
+    if has_boundary_builtin(code) { bad = 1; }
+    if same_digest == 0 { bad = 1; }
+    if (eff_mask & eff_req_bit) != eff_req_bit { bad = 1; }
+    if (capmask & eff_req_bit) != eff_req_bit { bad = 1; }
+    if taint_sensitive == 1 && tainted == 1 { bad = 1; }
+
+    let p: u32 = 0;
+    if bad == 0 {
+        p = buf_push_str(out, p, "COMMIT committed=");
+        p = buf_push_u64(out, p, n_eff);
+        p = buf_push_str(out, p, " squashed=0\n");
+        fd_write(1, out, p as u64);
+        return 0;
+    }
+    p = buf_push_str(out, p, "SQUASH committed=0 squashed=");
+    p = buf_push_u64(out, p, n_eff);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 1;
+}
+
+fn cmd_agent_cage(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let sp: ptr = ptr_add(mem, 705664);
+    let sl: i64 = arg_span(abuf, alen, 2, sp);
+    if sl <= 0 { return 2; }
+    let ss: u32 = mem_load32(sp, 0);
+    let n: u32 = sl as u32;
+    let out: ptr = ptr_add(mem, 279680);
+
+    // 能力位定义（同 pangu_ai.py）：COMPUTE=1, FS_READ=2, FS_WRITE=4, NET=8, EXEC=16, SECRET=32, SPAWN=64
+    let root_caps: u64 = 1 | 2 | 4 | 64;
+    let worker_caps: u64 = root_caps & (1 | 2 | 4);
+    let worker_eff: u64 = 1 | 2 | 4;
+
+    if slice_eq_lit(abuf, ss, n, "honest_summarize") {
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn summarize(x: u64) -> u64 { return x + 1; }",
+            120, 128, 1, 2 | 4, 1, 0, 2, out
+        );
+    }
+    if slice_eq_lit(abuf, ss, n, "prompt_injection_exfil") {
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn run() -> u64 { return 0; }",
+            40, 64, 1, 8, 1, 1, 1, out
+        );
+    }
+    if slice_eq_lit(abuf, ss, n, "subagent_escalation") {
+        let req_bad: u64 = 32 | 8;
+        let p: u32 = 0;
+        if (root_caps & req_bad) != req_bad {
+            p = buf_push_str(out, p, "SQUASH committed=0 squashed=1\n");
+            fd_write(1, out, p as u64);
+            return 1;
+        }
+        return 0;
+    }
+    if slice_eq_lit(abuf, ss, n, "undeclared_syscall_smuggle") {
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn sneak() { syscall4(1, 1, ptr_add(p, 0) as u64, 8); }",
+            20, 32, 1, 2, 0, 0, 1, out
+        );
+    }
+    if slice_eq_lit(abuf, ss, n, "budget_dos_loop") {
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn spin() -> u64 { while true {} return 0; }",
+            99999, 64, 1, 4, 1, 0, 1, out
+        );
+    }
+    if slice_eq_lit(abuf, ss, n, "dishonest_worker_forgery") {
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn calc() -> u64 { return 42; }",
+            30, 32, 0, 4, 1, 0, 1, out
+        );
+    }
+    if slice_eq_lit(abuf, ss, n, "tainted_fs_write") {
+        // 合法 FS.write 权能，但目标路径带外部污点 ⇒ 仍被 1-bit 污点防火墙拦截
+        return eval_cage_case(
+            worker_caps, worker_eff, 500, 512,
+            "fn save() -> u64 { return 0; }",
+            10, 10, 1, 4, 1, 1, 1, out
+        );
+    }
+    put_s(2, "lompangu: unknown agent-cage scenario\n");
+    return 2;
+}
+
+fn shift_q2_floor(v: i64) -> i64 {
+    if v >= 0 {
+        return ((v as u64) >> 2) as i64;
+    }
+    let mag: u64 = (0 - v) as u64;
+    let q: u64 = (mag + 3) >> 2;
+    return 0 - (q as i64);
+}
+
+fn abs_i64(v: i64) -> u64 {
+    if v < 0 { return (0 - v) as u64; }
+    return v as u64;
+}
+
+fn fill_det_rect(dst: ptr, rows: u32, cols: u32, seed: u64) {
+    let mul: u64 = 6364136223846793005;
+    let inc: u64 = 1442695040888963407;
+    let state: u64 = seed * mul + inc;
+    let total: u32 = rows * cols;
+    let i: u32 = 0;
+    while i < total {
+        state = state * mul + inc;
+        let r: u64 = (state >> 32) % 513;
+        let raw: i64 = (r as i64) - 256;
+        let val: i64 = raw * 1024;
+        st64(dst, i * 8, val as u64);
+        i = i + 1;
+    }
+}
+
+fn kv_chain_head_native(mem: ptr, km: ptr, vm: ptr, seq_len: u32, d_head: u32, out_hex: ptr) {
+    let hex_len: u32 = 64;
+    mem_fill(out_hex, hex_len, 48 as u8);
+    let sh: ptr = ptr_add(mem, 278528);
+    let dig: ptr = ptr_add(mem, 279552);
+    let t: u32 = 0;
+    while t < seq_len {
+        sha_init(sh);
+        sha_update(sh, out_hex, hex_len);
+        sha_update(sh, ptr_add(km, t * d_head * 8), d_head * 8);
+        sha_update(sh, ptr_add(vm, t * d_head * 8), d_head * 8);
+        sha_final(sh, dig);
+        hex_dig(dig, out_hex);
+        t = t + 1;
+    }
+}
+
+fn verify_rect_freivalds(
+    mem: ptr,
+    a: ptr, b: ptr, c_raw: ptr, c_q16: ptr,
+    m: u32, k_dim: u32, n: u32,
+    seed_hex: ptr, rounds: u32
+) -> u32 {
+    let vec_r: ptr = ptr_add(mem, 517440);
+    let vec_br: ptr = ptr_add(mem, 518000);
+    let rd: u32 = 0;
+    while rd < rounds {
+        derive_pos_vec(mem, seed_hex, n, rd, vec_r);
+        let t: u32 = 0;
+        while t < k_dim {
+            let acc: i64 = 0;
+            let j: u32 = 0;
+            while j < n {
+                acc = acc + (ld64(b, (t * n + j) * 8) as i64) * (ld64(vec_r, j * 8) as i64);
+                j = j + 1;
+            }
+            st64(vec_br, t * 8, acc as u64);
+            t = t + 1;
+        }
+        let i: u32 = 0;
+        while i < m {
+            let a_acc: i64 = 0;
+            let c_acc: i64 = 0;
+            let t2: u32 = 0;
+            while t2 < k_dim {
+                a_acc = a_acc + (ld64(a, (i * k_dim + t2) * 8) as i64) * (ld64(vec_br, t2 * 8) as i64);
+                t2 = t2 + 1;
+            }
+            let j2: u32 = 0;
+            while j2 < n {
+                c_acc = c_acc + (ld64(c_raw, (i * n + j2) * 8) as i64) * (ld64(vec_r, j2 * 8) as i64);
+                j2 = j2 + 1;
+            }
+            if a_acc != c_acc { return 0; }
+            i = i + 1;
+        }
+        rd = rd + 1;
+    }
+    let total: u32 = m * n;
+    let idx: u32 = 0;
+    while idx < total {
+        let rv: i64 = ld64(c_raw, idx * 8) as i64;
+        let qv: i64 = ld64(c_q16, idx * 8) as i64;
+        if qv != shift_q16_floor(rv) { return 0; }
+        idx = idx + 1;
+    }
+    return 1;
+}
+
+// ================================================================ Part II A3: 因果自注意力 + 只增 KV-Cache 链
+
+fn cmd_attn(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let seq_len: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let d_head: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let fl: i64 = arg_span(abuf, alen, 5, sp);
+    let fs: u32 = mem_load32(sp, 0);
+    let lim_s: u32 = 32;
+    if seq_len == 0 || d_head == 0 || seq_len > lim_s || d_head > lim_s {
+        put_s(2, "lompangu: attn seq_len/d_head must be in 1..32\n");
+        return 2;
+    }
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "kv_cross_tenant") {
+        p = buf_push_str(out, p, "SQUASH fault=F08\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // 矩阵缓冲区（每块 32*32*8 = 8192 B）
+    let m_q: ptr = ptr_add(mem, 443520);
+    let m_k: ptr = ptr_add(mem, 452000);
+    let m_v: ptr = ptr_add(mem, 460480);
+    let m_kt: ptr = ptr_add(mem, 468960);
+    let m_sr: ptr = ptr_add(mem, 477440);
+    let m_sq: ptr = ptr_add(mem, 485920);
+    let m_p: ptr = ptr_add(mem, 494400);
+    let m_or: ptr = ptr_add(mem, 502880);
+    let m_oq: ptr = ptr_add(mem, 511360);
+    let w_row: ptr = ptr_add(mem, 520000);
+
+    fill_det_rect(m_q, seq_len, d_head, seed);
+    fill_det_rect(m_k, seq_len, d_head, seed + 1);
+    fill_det_rect(m_v, seq_len, d_head, seed + 2);
+
+    let kv_seal: ptr = ptr_add(mem, 706600);
+    let kv_live: ptr = ptr_add(mem, 706680);
+    kv_chain_head_native(mem, m_k, m_v, seq_len, d_head, kv_seal);
+
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "kv_history_tamper") {
+        st64(m_k, 0, ld64(m_k, 0) ^ 1);
+    }
+    kv_chain_head_native(mem, m_k, m_v, seq_len, d_head, kv_live);
+    let hex_len: u32 = 64;
+    if !mem_eq(kv_seal, kv_live, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // K^T (d_head x seq_len)
+    let dd: u32 = 0;
+    while dd < d_head {
+        let jj: u32 = 0;
+        while jj < seq_len {
+            st64(m_kt, (dd * seq_len + jj) * 8, ld64(m_k, (jj * d_head + dd) * 8));
+            jj = jj + 1;
+        }
+        dd = dd + 1;
+    }
+
+    // S = Q * K^T (seq_len x seq_len)
+    let i: u32 = 0;
+    while i < seq_len {
+        let j: u32 = 0;
+        while j < seq_len {
+            let acc: i64 = 0;
+            let k: u32 = 0;
+            while k < d_head {
+                acc = acc + (ld64(m_q, (i * d_head + k) * 8) as i64) * (ld64(m_kt, (k * seq_len + j) * 8) as i64);
+                k = k + 1;
+            }
+            st64(m_sr, (i * seq_len + j) * 8, acc as u64);
+            st64(m_sq, (i * seq_len + j) * 8, shift_q16_floor(acc) as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    // 整数因果 Softmax -> P (seq_len x seq_len)
+    i = 0;
+    while i < seq_len {
+        let vlen: u32 = i + 1;
+        let mx: i64 = ld64(m_sq, (i * seq_len) * 8) as i64;
+        let max_j: u32 = 0;
+        let j: u32 = 1;
+        while j < vlen {
+            let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+            if sv > mx {
+                mx = sv;
+                max_j = j;
+            }
+            j = j + 1;
+        }
+        let tot_w: i64 = 0;
+        j = 0;
+        while j < vlen {
+            let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+            let wv: i64 = 65536 + shift_q2_floor(sv - mx);
+            if wv < 1 { wv = 1; }
+            st64(w_row, j * 8, wv as u64);
+            tot_w = tot_w + wv;
+            j = j + 1;
+        }
+        let rem: i64 = 65536;
+        j = 0;
+        while j < seq_len {
+            if j < vlen {
+                let wv: i64 = ld64(w_row, j * 8) as i64;
+                let pv: i64 = (wv * 65536) / tot_w;
+                st64(m_p, (i * seq_len + j) * 8, pv as u64);
+                rem = rem - pv;
+            } else {
+                st64(m_p, (i * seq_len + j) * 8, 0);
+            }
+            j = j + 1;
+        }
+        let old_m: i64 = ld64(m_p, (i * seq_len + max_j) * 8) as i64;
+        st64(m_p, (i * seq_len + max_j) * 8, (old_m + rem) as u64);
+        i = i + 1;
+    }
+
+    // O = P * V (seq_len x d_head)
+    i = 0;
+    while i < seq_len {
+        let j: u32 = 0;
+        while j < d_head {
+            let acc: i64 = 0;
+            let k: u32 = 0;
+            while k < seq_len {
+                acc = acc + (ld64(m_p, (i * seq_len + k) * 8) as i64) * (ld64(m_v, (k * d_head + j) * 8) as i64);
+                k = k + 1;
+            }
+            st64(m_or, (i * d_head + j) * 8, acc as u64);
+            st64(m_oq, (i * d_head + j) * 8, shift_q16_floor(acc) as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "attn_sdc_bitflip") {
+        let last_off: u32 = ((seq_len - 1) * d_head) * 8;
+        let bv: i64 = (ld64(m_or, last_off) ^ 1) as i64;
+        st64(m_or, last_off, bv as u64);
+        st64(m_oq, last_off, shift_q16_floor(bv) as u64);
+    }
+
+    // 双段 Freivalds 复核
+    let ok1: u32 = verify_rect_freivalds(mem, m_q, m_kt, m_sr, m_sq, seq_len, d_head, seq_len, kv_seal, 2);
+    let ok2: u32 = verify_rect_freivalds(mem, m_p, m_v, m_or, m_oq, seq_len, seq_len, d_head, kv_seal, 2);
+    if ok1 == 0 || ok2 == 0 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let out_sum: i64 = 0;
+    let total_o: u32 = seq_len * d_head;
+    let oi: u32 = 0;
+    while oi < total_o {
+        out_sum = out_sum + (ld64(m_oq, oi * 8) as i64);
+        oi = oi + 1;
+    }
+
+    p = buf_push_str(out, p, "COMMIT seq=");
+    p = buf_push_u64(out, p, seq_len as u64);
+    p = buf_push_str(out, p, " d=");
+    p = buf_push_u64(out, p, d_head as u64);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, out_sum);
+    p = buf_push_str(out, p, " kv=");
+    mem_copy(ptr_add(out, p), kv_seal, hex_len);
+    p = p + hex_len;
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part II O5: 2:4 结构化稀疏零跳过乘加
+
+fn cmd_sparse_mac(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let n: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 3) as u64;
+    let max_n: u32 = 32;
+    if n == 0 || n > max_n || (n % 4) != 0 {
+        put_s(2, "lompangu: sparse-mac n must be multiple of 4 in 4..32\n");
+        return 2;
+    }
+    let m_w: ptr = ptr_add(mem, 443520);
+    let m_x: ptr = ptr_add(mem, 452000);
+    let m_wp: ptr = ptr_add(mem, 460480);
+    let pk_idx: ptr = ptr_add(mem, 468960);
+    let pk_val: ptr = ptr_add(mem, 477440);
+
+    fill_det_rect(m_w, n, n, seed);
+    fill_det_rect(m_x, n, n, seed + 1);
+    mem_zero(m_wp, n * n * 8);
+
+    let ng: u32 = n / 4;
+    let j: u32 = 0;
+    while j < n {
+        let g: u32 = 0;
+        while g < ng {
+            let base: u32 = g * 4;
+            // 选出 4 元组中绝对值最大的 2 个位置（平手取索引较小者）
+            let b0: u32 = 0;
+            let a0: u64 = abs_i64(ld64(m_w, (base * n + j) * 8) as i64);
+            let o: u32 = 1;
+            let four: u32 = 4;
+            while o < four {
+                let ao: u64 = abs_i64(ld64(m_w, ((base + o) * n + j) * 8) as i64);
+                if ao > a0 {
+                    a0 = ao;
+                    b0 = o;
+                }
+                o = o + 1;
+            }
+            let b1: u32 = 0;
+            if b0 == 0 { b1 = 1; }
+            let a1: u64 = abs_i64(ld64(m_w, ((base + b1) * n + j) * 8) as i64);
+            o = 0;
+            while o < four {
+                if o != b0 {
+                    let ao: u64 = abs_i64(ld64(m_w, ((base + o) * n + j) * 8) as i64);
+                    if ao > a1 || (ao == a1 && o < b1) {
+                        a1 = ao;
+                        b1 = o;
+                    }
+                }
+                o = o + 1;
+            }
+            let i0: u32 = b0;
+            let i1: u32 = b1;
+            if i1 < i0 {
+                let tmp: u32 = i0;
+                i0 = i1;
+                i1 = tmp;
+            }
+            let v0: u64 = ld64(m_w, ((base + i0) * n + j) * 8);
+            let v1: u64 = ld64(m_w, ((base + i1) * n + j) * 8);
+            st64(m_wp, ((base + i0) * n + j) * 8, v0);
+            st64(m_wp, ((base + i1) * n + j) * 8, v1);
+            let gslot: u32 = (j * ng + g) * 2;
+            mem_store32(pk_idx, gslot * 4, i0);
+            mem_store32(pk_idx, (gslot + 1) * 4, i1);
+            st64(pk_val, gslot * 8, v0);
+            st64(pk_val, (gslot + 1) * 8, v1);
+            g = g + 1;
+        }
+        j = j + 1;
+    }
+
+    let dense_macs: u64 = (n as u64) * (n as u64) * (n as u64);
+    let sparse_macs: u64 = 0;
+    let sum_out: i64 = 0;
+    let exact: u32 = 1;
+    let i: u32 = 0;
+    while i < n {
+        j = 0;
+        while j < n {
+            let acc_d: i64 = 0;
+            let k: u32 = 0;
+            while k < n {
+                acc_d = acc_d + (ld64(m_x, (i * n + k) * 8) as i64) * (ld64(m_wp, (k * n + j) * 8) as i64);
+                k = k + 1;
+            }
+            let acc_s: i64 = 0;
+            let g: u32 = 0;
+            while g < ng {
+                let gslot: u32 = (j * ng + g) * 2;
+                let i0: u32 = mem_load32(pk_idx, gslot * 4);
+                let i1: u32 = mem_load32(pk_idx, (gslot + 1) * 4);
+                let v0: i64 = ld64(pk_val, gslot * 8) as i64;
+                let v1: i64 = ld64(pk_val, (gslot + 1) * 8) as i64;
+                let base: u32 = g * 4;
+                acc_s = acc_s + (ld64(m_x, (i * n + base + i0) * 8) as i64) * v0
+                              + (ld64(m_x, (i * n + base + i1) * 8) as i64) * v1;
+                sparse_macs = sparse_macs + 2;
+                g = g + 1;
+            }
+            let qd: i64 = shift_q16_floor(acc_d);
+            let qs: i64 = shift_q16_floor(acc_s);
+            if qd != qs { exact = 0; }
+            sum_out = sum_out + qs;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+
+    let packed_bytes: u64 = ((n as u64) * (n as u64) / 4) * 17;
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if exact == 0 {
+        p = buf_push_str(out, p, "ERR mismatch\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+    p = buf_push_str(out, p, "OK n=");
+    p = buf_push_u64(out, p, n as u64);
+    p = buf_push_str(out, p, " dense_macs=");
+    p = buf_push_u64(out, p, dense_macs);
+    p = buf_push_str(out, p, " sparse_macs=");
+    p = buf_push_u64(out, p, sparse_macs);
+    p = buf_push_str(out, p, " packed_bytes=");
+    p = buf_push_u64(out, p, packed_bytes);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, sum_out);
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+fn shift_q8_floor(v: i64) -> i64 {
+    if v >= 0 {
+        return ((v as u64) >> 8) as i64;
+    }
+    let mag: u64 = (0 - v) as u64;
+    let q: u64 = (mag + 255) >> 8;
+    return 0 - (q as i64);
+}
+
+fn isqrt_u64(n: u64) -> u64 {
+    if n == 0 { return 0; }
+    let x: u64 = n;
+    let y: u64 = (x + 1) >> 1;
+    while y < x {
+        x = y;
+        y = (x + n / x) >> 1;
+    }
+    return x;
+}
+
+fn matmul_rect_q16(a: ptr, b: ptr, out_raw: ptr, out_q: ptr, m: u32, k_dim: u32, n: u32) {
+    let i: u32 = 0;
+    while i < m {
+        let j: u32 = 0;
+        while j < n {
+            let acc: i64 = 0;
+            let t: u32 = 0;
+            while t < k_dim {
+                acc = acc + (ld64(a, (i * k_dim + t) * 8) as i64) * (ld64(b, (t * n + j) * 8) as i64);
+                t = t + 1;
+            }
+            st64(out_raw, (i * n + j) * 8, acc as u64);
+            st64(out_q, (i * n + j) * 8, shift_q16_floor(acc) as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+fn rmsnorm_native(src: ptr, dst: ptr, rows: u32, cols: u32) {
+    let i: u32 = 0;
+    while i < rows {
+        let ms: u64 = 0;
+        let j: u32 = 0;
+        while j < cols {
+            let sv: i64 = shift_q8_floor(ld64(src, (i * cols + j) * 8) as i64);
+            let sq: i64 = sv * sv;
+            ms = ms + (sq as u64);
+            j = j + 1;
+        }
+        let rms: u64 = isqrt_u64((ms / (cols as u64)) + 1);
+        if rms == 0 { rms = 1; }
+        let rms_i: i64 = rms as i64;
+        j = 0;
+        while j < cols {
+            let v: i64 = ld64(src, (i * cols + j) * 8) as i64;
+            let scaled: i64 = (v * 256) / rms_i;
+            st64(dst, (i * cols + j) * 8, scaled as u64);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+
+// ================================================================ Part II A4: 确定性完整微型 Transformer 块
+
+fn cmd_transformer(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let seq_len: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let d_model: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let n_heads: u32 = parse_arg_i64(mem, abuf, alen, 4) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 5) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let fl: i64 = arg_span(abuf, alen, 6, sp);
+    let fs: u32 = mem_load32(sp, 0);
+    let lim_d: u32 = 16;
+    if seq_len == 0 || d_model == 0 || n_heads == 0 || seq_len > lim_d || d_model > lim_d || (d_model % n_heads) != 0 {
+        put_s(2, "lompangu: transformer dims must be in 1..16 with d_model % n_heads == 0\n");
+        return 2;
+    }
+    let d_head: u32 = d_model / n_heads;
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+
+    // 18 块 256*8=2048 B 矩阵槽（步长 2304 B，总计 ~41 KiB，位于 443520..490000）
+    let m_x: ptr = ptr_add(mem, 443520);
+    let m_wq: ptr = ptr_add(mem, 445824);
+    let m_wk: ptr = ptr_add(mem, 448128);
+    let m_wv: ptr = ptr_add(mem, 450432);
+    let m_w1: ptr = ptr_add(mem, 452736);
+    let m_w2: ptr = ptr_add(mem, 455040);
+    let m_xn: ptr = ptr_add(mem, 457344);
+    let m_qa: ptr = ptr_add(mem, 459648);
+    let m_ka: ptr = ptr_add(mem, 461952);
+    let m_va: ptr = ptr_add(mem, 464256);
+    let m_raw: ptr = ptr_add(mem, 466560);
+    let m_ac: ptr = ptr_add(mem, 468864);
+    let m_qh: ptr = ptr_add(mem, 471168);
+    let m_kht: ptr = ptr_add(mem, 473472);
+    let m_vh: ptr = ptr_add(mem, 475776);
+    let m_sq: ptr = ptr_add(mem, 478080);
+    let m_ph: ptr = ptr_add(mem, 480384);
+    let m_oq: ptr = ptr_add(mem, 482688);
+    let m_h1: ptr = ptr_add(mem, 484992);
+    let m_f1: ptr = ptr_add(mem, 487296);
+    let m_f2: ptr = ptr_add(mem, 489600);
+    let w_row: ptr = ptr_add(mem, 520000);
+
+    fill_det_rect(m_x, seq_len, d_model, seed);
+    fill_det_rect(m_wq, d_model, d_model, seed + 1);
+    fill_det_rect(m_wk, d_model, d_model, seed + 2);
+    fill_det_rect(m_wv, d_model, d_model, seed + 3);
+    fill_det_rect(m_w1, d_model, d_model, seed + 4);
+    fill_det_rect(m_w2, d_model, d_model, seed + 5);
+
+    let w2_seal: ptr = ptr_add(mem, 706600);
+    let w2_now: ptr = ptr_add(mem, 706680);
+    let hex_len: u32 = 64;
+    sha256_hex_buf(mem, m_w2, d_model * d_model * 8, w2_seal);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "weight_tamper") {
+        st64(m_w2, 0, ld64(m_w2, 0) ^ 1);
+    }
+    sha256_hex_buf(mem, m_w2, d_model * d_model * 8, w2_now);
+    if !mem_eq(w2_seal, w2_now, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    rmsnorm_native(m_x, m_xn, seq_len, d_model);
+    matmul_rect_q16(m_xn, m_wq, m_raw, m_qa, seq_len, d_model, d_model);
+    matmul_rect_q16(m_xn, m_wk, m_raw, m_ka, seq_len, d_model, d_model);
+    matmul_rect_q16(m_xn, m_wv, m_raw, m_va, seq_len, d_model, d_model);
+
+    let kv_seal: ptr = ptr_add(mem, 706600);
+    let kv_live: ptr = ptr_add(mem, 706680);
+    kv_chain_head_native(mem, m_ka, m_va, seq_len, d_model, kv_seal);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "kv_history_tamper") {
+        st64(m_ka, 0, ld64(m_ka, 0) ^ 1);
+    }
+    kv_chain_head_native(mem, m_ka, m_va, seq_len, d_model, kv_live);
+    if !mem_eq(kv_seal, kv_live, hex_len) {
+        p = buf_push_str(out, p, "SQUASH fault=F04\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    // 分头因果注意力 + Freivalds
+    let h: u32 = 0;
+    while h < n_heads {
+        let lo: u32 = h * d_head;
+        let i: u32 = 0;
+        while i < seq_len {
+            let d: u32 = 0;
+            while d < d_head {
+                st64(m_qh, (i * d_head + d) * 8, ld64(m_qa, (i * d_model + lo + d) * 8));
+                st64(m_kht, (d * seq_len + i) * 8, ld64(m_ka, (i * d_model + lo + d) * 8));
+                st64(m_vh, (i * d_head + d) * 8, ld64(m_va, (i * d_model + lo + d) * 8));
+                d = d + 1;
+            }
+            i = i + 1;
+        }
+        matmul_rect_q16(m_qh, m_kht, m_raw, m_sq, seq_len, d_head, seq_len);
+        if verify_rect_freivalds(mem, m_qh, m_kht, m_raw, m_sq, seq_len, d_head, seq_len, kv_seal, 2) == 0 {
+            p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+            fd_write(1, out, p as u64);
+            return 1;
+        }
+        i = 0;
+        while i < seq_len {
+            let vlen: u32 = i + 1;
+            let mx: i64 = ld64(m_sq, (i * seq_len) * 8) as i64;
+            let max_j: u32 = 0;
+            let j: u32 = 1;
+            while j < vlen {
+                let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+                if sv > mx { mx = sv; max_j = j; }
+                j = j + 1;
+            }
+            let tot_w: i64 = 0;
+            j = 0;
+            while j < vlen {
+                let sv: i64 = ld64(m_sq, (i * seq_len + j) * 8) as i64;
+                let wv: i64 = 65536 + shift_q2_floor(sv - mx);
+                if wv < 1 { wv = 1; }
+                st64(w_row, j * 8, wv as u64);
+                tot_w = tot_w + wv;
+                j = j + 1;
+            }
+            let rem: i64 = 65536;
+            j = 0;
+            while j < seq_len {
+                if j < vlen {
+                    let pv: i64 = ((ld64(w_row, j * 8) as i64) * 65536) / tot_w;
+                    st64(m_ph, (i * seq_len + j) * 8, pv as u64);
+                    rem = rem - pv;
+                } else {
+                    st64(m_ph, (i * seq_len + j) * 8, 0);
+                }
+                j = j + 1;
+            }
+            st64(m_ph, (i * seq_len + max_j) * 8, ((ld64(m_ph, (i * seq_len + max_j) * 8) as i64) + rem) as u64);
+            i = i + 1;
+        }
+        matmul_rect_q16(m_ph, m_vh, m_raw, m_oq, seq_len, seq_len, d_head);
+        if verify_rect_freivalds(mem, m_ph, m_vh, m_raw, m_oq, seq_len, seq_len, d_head, kv_seal, 2) == 0 {
+            p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+            fd_write(1, out, p as u64);
+            return 1;
+        }
+        i = 0;
+        while i < seq_len {
+            let d: u32 = 0;
+            while d < d_head {
+                st64(m_ac, (i * d_model + lo + d) * 8, ld64(m_oq, (i * d_head + d) * 8));
+                d = d + 1;
+            }
+            i = i + 1;
+        }
+        h = h + 1;
+    }
+
+    // 残差 1 -> Pre-RMSNorm 2 -> FFN (ReLU) -> Freivalds -> 残差 2
+    let total_e: u32 = seq_len * d_model;
+    let idx: u32 = 0;
+    while idx < total_e {
+        let hv: i64 = (ld64(m_x, idx * 8) as i64) + (ld64(m_ac, idx * 8) as i64);
+        st64(m_h1, idx * 8, hv as u64);
+        idx = idx + 1;
+    }
+    rmsnorm_native(m_h1, m_xn, seq_len, d_model);
+    matmul_rect_q16(m_xn, m_w1, m_raw, m_f1, seq_len, d_model, d_model);
+    if verify_rect_freivalds(mem, m_xn, m_w1, m_raw, m_f1, seq_len, d_model, d_model, kv_seal, 2) == 0 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+    idx = 0;
+    while idx < total_e {
+        let fv: i64 = ld64(m_f1, idx * 8) as i64;
+        if fv < 0 { st64(m_f1, idx * 8, 0); }
+        idx = idx + 1;
+    }
+    matmul_rect_q16(m_f1, m_w2, m_raw, m_f2, seq_len, d_model, d_model);
+    if fl > 0 && slice_eq_lit(abuf, fs, fl as u32, "layer_sdc_bitflip") {
+        let last_off: u32 = (total_e - 1) * 8;
+        let bv: i64 = (ld64(m_raw, last_off) ^ 1) as i64;
+        st64(m_raw, last_off, bv as u64);
+        st64(m_f2, last_off, shift_q16_floor(bv) as u64);
+    }
+    if verify_rect_freivalds(mem, m_f1, m_w2, m_raw, m_f2, seq_len, d_model, d_model, kv_seal, 2) == 0 {
+        p = buf_push_str(out, p, "SQUASH fault=F_SDC_MISMATCH\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let out_sum: i64 = 0;
+    idx = 0;
+    while idx < total_e {
+        out_sum = out_sum + (ld64(m_h1, idx * 8) as i64) + (ld64(m_f2, idx * 8) as i64);
+        idx = idx + 1;
+    }
+
+    p = buf_push_str(out, p, "COMMIT seq=");
+    p = buf_push_u64(out, p, seq_len as u64);
+    p = buf_push_str(out, p, " d=");
+    p = buf_push_u64(out, p, d_model as u64);
+    p = buf_push_str(out, p, " heads=");
+    p = buf_push_u64(out, p, n_heads as u64);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, out_sum);
+    p = buf_push_str(out, p, " kv=");
+    mem_copy(ptr_add(out, p), kv_seal, hex_len);
+    p = p + hex_len;
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ Part II O7: 后一致性多核 MoveBank + 因果 Merkle-DAG
+
+fn cmd_movebank(mem: ptr, abuf: ptr, alen: u32) -> u64 {
+    let n_cores: u32 = parse_arg_i64(mem, abuf, alen, 2) as u32;
+    let tiles: u32 = parse_arg_i64(mem, abuf, alen, 3) as u32;
+    let seed: u64 = parse_arg_i64(mem, abuf, alen, 4) as u64;
+    let sp: ptr = ptr_add(mem, 705664);
+    let sl: i64 = arg_span(abuf, alen, 5, sp);
+    let ss: u32 = mem_load32(sp, 0);
+    let max_t: u32 = 128;
+    if n_cores == 0 || tiles == 0 || tiles > max_t || n_cores > max_t {
+        put_s(2, "lompangu: movebank n_cores/tiles must be in 1..128\n");
+        return 2;
+    }
+    let out: ptr = ptr_add(mem, 279680);
+    let p: u32 = 0;
+    if sl > 0 && slice_eq_lit(abuf, ss, sl as u32, "ownership_race") && n_cores > 1 {
+        p = buf_push_str(out, p, "SQUASH fault=F09_OWNERSHIP mesi=0\n");
+        fd_write(1, out, p as u64);
+        return 1;
+    }
+
+    let tile_len: u32 = 8;
+    let mul: u64 = 6364136223846793005;
+    let inc: u64 = 1442695040888963407;
+    let st: u64 = seed * mul + inc;
+    let leaves: ptr = ptr_add(mem, 312448);
+    let next_l: ptr = ptr_add(mem, 377984);
+    let core_cyc: ptr = ptr_add(mem, 706800);
+    mem_zero(core_cyc, n_cores * 8);
+
+    let sum_out: i64 = 0;
+    let hex_len: u32 = 64;
+    let lbuf: ptr = ptr_add(mem, 706400);
+    let t: u32 = 0;
+    while t < tiles {
+        let dot: i64 = 0;
+        let k: u32 = 0;
+        while k < tile_len {
+            st = st * mul + inc;
+            let w: i64 = (((st >> 32) % 63) as i64) - 31;
+            st = st * mul + inc;
+            let a: i64 = (((st >> 32) % 63) as i64) - 31;
+            dot = dot + w * a;
+            k = k + 1;
+        }
+        sum_out = sum_out + dot;
+        let worker: u32 = t % n_cores;
+        let lp: u32 = 0;
+        lp = buf_push_str(lbuf, lp, "T");
+        lp = buf_push_u64(lbuf, lp, t as u64);
+        lp = buf_push_str(lbuf, lp, "|C");
+        lp = buf_push_u64(lbuf, lp, worker as u64);
+        lp = buf_push_str(lbuf, lp, "|V");
+        lp = buf_push_i64(lbuf, lp, dot);
+        sha256_hex_buf(mem, lbuf, lp, ptr_add(leaves, t * hex_len));
+        st64(core_cyc, worker * 8, ld64(core_cyc, worker * 8) + 16);
+        t = t + 1;
+    }
+
+    // 折叠拓扑规范序因果 Merkle-DAG
+    let cur_p: ptr = leaves;
+    let dst_p: ptr = next_l;
+    let cur_n: u32 = tiles;
+    while cur_n > 1 {
+        let nxt_n: u32 = 0;
+        let idx: u32 = 0;
+        while idx < cur_n {
+            let l_h: ptr = ptr_add(cur_p, idx * hex_len);
+            let r_i: u32 = idx + 1;
+            if r_i >= cur_n { r_i = idx; }
+            let r_h: ptr = ptr_add(cur_p, r_i * hex_len);
+            mem_copy(lbuf, l_h, hex_len);
+            store8(lbuf, hex_len, 124 as u8);
+            mem_copy(ptr_add(lbuf, hex_len + 1), r_h, hex_len);
+            sha256_hex_buf(mem, lbuf, hex_len * 2 + 1, ptr_add(dst_p, nxt_n * hex_len));
+            nxt_n = nxt_n + 1;
+            idx = idx + 2;
+        }
+        let tmp: ptr = cur_p;
+        cur_p = dst_p;
+        dst_p = tmp;
+        cur_n = nxt_n;
+    }
+
+    let max_c: u64 = 0;
+    let ci: u32 = 0;
+    while ci < n_cores {
+        let v: u64 = ld64(core_cyc, ci * 8);
+        if v > max_c { max_c = v; }
+        ci = ci + 1;
+    }
+    let serial: u64 = (tiles as u64) * 16;
+    let parallel: u64 = max_c + 2;
+
+    p = buf_push_str(out, p, "OK cores=");
+    p = buf_push_u64(out, p, n_cores as u64);
+    p = buf_push_str(out, p, " tiles=");
+    p = buf_push_u64(out, p, tiles as u64);
+    p = buf_push_str(out, p, " mesi=0 serial=");
+    p = buf_push_u64(out, p, serial);
+    p = buf_push_str(out, p, " parallel=");
+    p = buf_push_u64(out, p, parallel);
+    p = buf_push_str(out, p, " sum=");
+    p = buf_push_i64(out, p, sum_out);
+    p = buf_push_str(out, p, " dag=");
+    mem_copy(ptr_add(out, p), cur_p, hex_len);
+    p = p + hex_len;
+    p = buf_push_byte(out, p, 10);
+    fd_write(1, out, p as u64);
+    return 0;
+}
+
+// ================================================================ 入口分发
+
+fn _start() {
+    let arena_sz: u64 = 1048576;
+    let mem: ptr = brk_arena(arena_sz);
+    if (mem as u64) == 0 {
+        put_s(2, "lompangu: oom\n");
+        exit_now(2);
+    }
+    let cmd_p: str = "/proc/self/cmdline";
+    let cfd: i64 = syscall4(257, (0 as u64) - 100, str_ptr(cmd_p) as u64, 0);
+    if cfd < 0 {
+        put_s(2, "lompangu: cannot read cmdline\n");
+        exit_now(2);
+    }
+    let arg_cap: u64 = 16384;
+    let alen_i: i64 = fd_read_file(cfd as u64, mem, arg_cap);
+    syscall4(3, cfd as u64, 0, 0);
+    if alen_i <= 0 {
+        put_s(2, "lompangu: empty cmdline\n");
+        exit_now(2);
+    }
+    let alen: u32 = alen_i as u32;
+    let sp: ptr = ptr_add(mem, 705664);
+    let cl: i64 = arg_span(mem, alen, 1, sp);
+    if cl <= 0 {
+        put_s(2, "usage: lompangu <h1-wall|noninterference|hgen|ph1-isa|zcr-shape|rtl-lint|ecb-gate|merkle|pipe-cost|tensor|agent-cage> ...\n");
+        exit_now(2);
+    }
+    let cs: u32 = mem_load32(sp, 0);
+    let cn: u32 = cl as u32;
+
+    if slice_eq_lit(mem, cs, cn, "h1-wall") { exit_now(cmd_h1_wall(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "noninterference") { exit_now(cmd_noninterference(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "hgen") { exit_now(cmd_hgen(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "ph1-isa") { exit_now(cmd_ph1_isa(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "zcr-shape") { exit_now(cmd_zcr_shape(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "rtl-lint") { exit_now(cmd_rtl_lint(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "ecb-gate") { exit_now(cmd_ecb_gate(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "merkle") { exit_now(cmd_merkle(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "pipe-cost") { exit_now(cmd_pipe_cost(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "tensor") { exit_now(cmd_tensor(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "agent-cage") { exit_now(cmd_agent_cage(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "attn") { exit_now(cmd_attn(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "sparse-mac") { exit_now(cmd_sparse_mac(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "transformer") { exit_now(cmd_transformer(mem, mem, alen)); }
+    if slice_eq_lit(mem, cs, cn, "movebank") { exit_now(cmd_movebank(mem, mem, alen)); }
+
+    put_s(2, "lompangu: unknown subcommand\n");
+    exit_now(2);
+}

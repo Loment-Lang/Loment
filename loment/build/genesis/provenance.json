@@ -49,8 +49,8 @@
     },
     "seed": {
       "path": "loment/build/selfhost_driver.ll",
-      "sha256": "c75370febb90daf5efadd5c7e3af3fa431c8b9ededd7e4c663644a06d8e90c38",
-      "size": 7550667
+      "sha256": "123c9ca7834c3bf432beeed5a90e67e33f5de5fa7d091c566ebc5dd35cde0e9e",
+      "size": 7556023
     }
   },
   "mirror_ir": {
@@ -101,8 +101,8 @@
       },
       {
         "path": "loment/selfhost/driver.lomt",
-        "sha256": "55d121bf93b441e02eb26a90efea4fab4627808d6d2b091ef6f2e3016a5b921d",
-        "size": 195956
+        "sha256": "3ebbffeecbcdb2272565ebf40224477177517489cf7e5da1350cd85f9e991261",
+        "size": 198598
       },
       {
         "path": "loment/selfhost/interp.lomt",
@@ -125,7 +125,7 @@
         "size": 36014
       }
     ],
-    "sha256": "43f8cb3343be517701372d0fc8a7fcaa541147f49c3b22aa6a37c79fc58bfa85"
+    "sha256": "0c3bc52d17eade6d18a724aba283bfd9948815220514f4fcef1f8f23561cf222"
   },
   "toolchain": {
     "clang": "clang version 22.1.8 (https://github.com/llvm/llvm-project ca7933e47d3a3451d81e72ac174dcb5aa28b59d1)",

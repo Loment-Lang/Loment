@@ -333,6 +333,25 @@ def test_write_and_check_are_exclusive_on_both_sides():
 
 
 @test
+def test_check_reports_malformed_manifest_without_traceback():
+    """`#1711`: 门禁模式遇到半截/非对象清单要报 `[ERR]` 并退 1，不是 traceback。"""
+    out = ROOT / f"loment/build/_rel_bad-{os.getpid()}.json"
+    old = loment_release.OUT
+    loment_release.OUT = out
+    try:
+        for content in ("not json", "[]", '{"files": "x"}', '{"files": [1]}'):
+            out.write_text(content, encoding="utf-8")
+            rc, po, pe = _py(["--check"])
+            assert rc == 1, (content, rc, po, pe)
+            assert "[ERR]" in po and out.name in po, (content, po, pe)
+            assert "Traceback" not in po + pe, (content, po, pe)
+    finally:
+        loment_release.OUT = old
+        out.unlink(missing_ok=True)
+    print("      坏清单: [ERR] + 退 1，无 traceback")
+
+
+@test
 def test_emit_default_path_is_the_same_on_both_sides():
     """不给路径时 `--emit` 写哪儿 —— 两侧必须点名**同一条**。
 

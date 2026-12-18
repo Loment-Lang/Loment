@@ -550,7 +550,18 @@ def main(argv: list[str] | None = None) -> int:
         if not OUT.exists():
             print(f"[ERR] {OUT.relative_to(ROOT)} 缺失 (运行 --emit)")
             return 1
-        got = json.loads(OUT.read_text(encoding="utf-8"))
+        try:
+            got = json.loads(OUT.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            print(f"[ERR] {OUT.relative_to(ROOT)}: 清单不是合法 JSON ({e})")
+            return 1
+        if not isinstance(got, dict) or not isinstance(got.get("files", []), list):
+            print(f"[ERR] {OUT.relative_to(ROOT)}: 清单格式不对 (需要含 files 数组的对象)")
+            return 1
+        if not all(isinstance(x, dict) and isinstance(x.get("path"), str)
+                   and isinstance(x.get("sha256"), str) for x in got.get("files", [])):
+            print(f"[ERR] {OUT.relative_to(ROOT)}: 清单条目格式不对 (每条需要 path 与 sha256)")
+            return 1
         gmap = {x["path"]: x["sha256"] for x in got.get("files", [])}
         wmap = {x["path"]: x["sha256"] for x in want["files"]}
         bad = [p for p in wmap if gmap.get(p) != wmap[p]]

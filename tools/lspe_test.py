@@ -1084,6 +1084,36 @@ def test_aicheck_asks_an_external_model_and_keeps_it_out_of_the_ledger():
 
 
 @test
+def test_aicheck_replies_reject_bad_json_shapes():
+    """手写的 `--replies` 也逐层验形状，坏输入报 E036，不甩 Python 栈（#1960）。"""
+    base = {"format": "lspe-aicheck-replies", "version": 1, "unit": "m", "model": "m"}
+    assert lspe.aicheck_ingest(dict(base, findings=[]), [], "m") == {
+        "findings": [], "unknown": []}
+    malformed = [base] + [dict(base, findings=v) for v in (None, 42, {}, "", [None], [False], [[]])]
+    for obj in malformed:
+        try:
+            lspe.aicheck_ingest(obj, [], "m")
+            assert False, obj
+        except lspe.LspeError as e:
+            assert e.code == "E036", e
+
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "m.lomt"
+        p.write_text("module m\n\nchoose lspe_aicheck_true\n\n"
+                     "fn f() -> u32 {\n    return 0;\n}\n", encoding="utf-8")
+        replies = Path(td) / "replies.json"
+        for obj in ([], dict(base, findings=["oops"])):
+            replies.write_text(json.dumps(obj), encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "loment.py"), "lspe", "state",
+                 "--replies", str(replies), str(p)],
+                cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", timeout=120)
+            assert r.returncode == 1, r
+            assert "[ERR] E036" in r.stderr, r.stderr
+            assert "Traceback" not in r.stdout + r.stderr, r.stderr
+
+
+@test
 def test_aicheck_channel_errors_are_clean_and_never_tracebacks():
     """通道层的坏输入：没有 findings / 命令不存在 / 没有密钥 —— 都是 [ERR]，不是栈。"""
     import lspe.aiask as aiask

@@ -62,25 +62,32 @@ def bundle(unit: str, questions: list[dict], sites_by_id: dict[str, dict],
             "model": model, "requests": reqs}
 
 
-def ingest(replies: dict, sites: list[dict], unit: str) -> dict:
+def ingest(replies: object, sites: list[dict], unit: str) -> dict:
     """吃掉一份模型回答。只产 **Q014**，不碰任何判决。
 
     返回 `{"findings": [...], "unknown": [...]}`；`findings` 里每条都是问题，
     不是证据。形状不对（格式、单元、verdict、未知站点）一律 **E036** ——
     回答也是要记账的输入，不能静默丢弃。
     """
+    if not isinstance(replies, dict):
+        raise LspeError("E036", "模型的回答不是 JSON 对象")
     if replies.get("format") != REPLY_FORMAT:
         raise LspeError("E036", f"不是 AI 检查器的回答：format={replies.get('format')!r}")
     if replies.get("unit") != unit:
         raise LspeError("E036",
                         f"回答属于 {replies.get('unit')!r}，这一份是 {unit!r}")
+    entries = replies.get("findings")
+    if not isinstance(entries, list):
+        raise LspeError("E036", "`findings` 必须是数组")
     known = {s["id"] for s in sites}
     model = str(replies.get("model") or "unknown")
     findings: list[dict] = []
     unknown: list[str] = []
-    for i, f in enumerate(replies.get("findings") or []):
-        sid = str((f or {}).get("site") or "")
-        verdict = str((f or {}).get("verdict") or "")
+    for i, f in enumerate(entries):
+        if not isinstance(f, dict):
+            raise LspeError("E036", f"findings[{i}] 必须是 JSON 对象")
+        sid = str(f.get("site") or "")
+        verdict = str(f.get("verdict") or "")
         if sid not in known:
             unknown.append(sid)
             continue

@@ -537,6 +537,12 @@ def test_sidecar_verify_detects_mutation_missing_and_foreign_unit():
     s4["unit"] = "other"
     assert lspe.verify(artifact, s4)
 
+    # #1785：JSON 布尔值、小数和数字字符串不能当成整数版本。
+    for version in (True, 1.0, 1.75, "1", None, [], {}):
+        assert lspe.verify(artifact, dict(side, version=version)), version
+    for malformed in ([], dict(side, sites=[]), dict(side, sites={k: None})):
+        assert lspe.verify(artifact, malformed), malformed
+
 
 @test
 def test_budget_and_depth_floors_are_counted_separately():
@@ -975,7 +981,7 @@ def test_reverse_size_criterion_removing_wf_makes_the_case_invisible():
 
 @test
 def test_lspe_cli_refuses_cleanly_never_a_traceback():
-    """缺文件 / 目录 / 前门拒都不甩 Python 栈（`#1087` / `#1181`）。"""
+    """缺文件 / 目录 / 前门拒 / 旁挂格式错都不甩 Python 栈（`#1087` / `#1181` / `#1785`）。"""
     def run(*args):
         return subprocess.run(
             [sys.executable, str(ROOT / "tools" / "loment.py"), *args],
@@ -995,6 +1001,19 @@ def test_lspe_cli_refuses_cleanly_never_a_traceback():
         assert r.returncode != 0, r
         assert "Traceback" not in r.stdout + r.stderr, r.stdout + r.stderr
         assert "[ERR]" in r.stderr, r.stderr
+
+        artifact = Path(td) / "artifact.json"
+        sidecar = Path(td) / "side.json"
+        side = lspe.sidecar("m", 3, {})
+        artifact.write_text(json.dumps({"unit": "m", "lspe": {"sites": 0, "proof_root": side["root"]}}),
+                            encoding="utf-8")
+        for bad, message in ((dict(side, version="abc"), "旁挂版本不认识"),
+                             (dict(side, sites=["x"]), "sites")):
+            sidecar.write_text(json.dumps(bad), encoding="utf-8")
+            r = run("lspe", "verify", str(artifact), str(sidecar))
+            assert r.returncode == 1, r
+            assert "[LSPE]" in r.stderr and message in r.stderr, r.stderr
+            assert "Traceback" not in r.stdout + r.stderr, r.stdout + r.stderr
 
 
 @test

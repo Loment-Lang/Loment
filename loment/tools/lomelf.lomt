@@ -6802,14 +6802,20 @@ fn do_switch(tab: ptr, out: ptr, c: u32, t: ptr, i: u32, le: u32) -> u32 {
         let co: u32 = hi32(cts);
         let cl: u32 = lo32(cts);
         let ns: u32 = skip_sp(t, co + cl, rb);
-        let nx: u64 = num_at(t, ns, rb);
-        let num: u32 = lo32(nx);
-        let L: u64 = next_label(t, hi32(nx), rb);
+        let ne: u32 = word_end(t, ns, rb);
+        let num: u64 = num64_at(t, ns, ne);
+        let L: u64 = next_label(t, ne, rb);
         let qn: u32 = 0;
         if hi32(L) == 0 {
             qn = rb;                       // 没有下一条 case 了 —— 停, 不能回到 0
         } else {
-            d = em_alu_ri(out, d, CMP, RAX, num);
+            // 与参考侧 _switch 一致：imm32 会符号扩展，大常量按选择数的宽度装入 RCX。
+            if num < 2147483648 {
+                d = em_alu_ri(out, d, CMP, RAX, num as u32);
+            } else {
+                d = emit_get(tab, out, d, t, to, tl, ns, ne - ns, RCX);
+                d = em_alu_rr(out, d, 57, RAX, RCX);
+            }
             let jsite: u32 = em_jcc_raw(out, d, 5);
             d = jsite + 4;
             d = emit_phis(tab, out, d, t, le, hi32(L), lo32(L));

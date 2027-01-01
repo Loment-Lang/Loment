@@ -2551,6 +2551,36 @@ def test_lomelf_selfhost_matches_reference():
 #: 这是**形状**不是程序 —— 哪一条回退, 判据直接点名, 不用再把 `tour` 二分一遍。
 #: 参考实现每条都编得过, 所以期望值是 `lomelf.compile_ll` 现算的。
 _MIRROR_SHAPE_IR: dict[str, tuple[str, str]] = {
+    "wide_switch": (
+        "switch 的 case 可以写成无符号十进制，也可以超过 32 位（#951）。",
+        """define i32 @_start() {
+entry:
+  switch i32 -1, label %fail [
+    i32 4294967295, label %wide
+  ]
+wide:
+  switch i64 -1, label %fail [
+    i64 18446744073709551615, label %high
+  ]
+high:
+  switch i64 4294967297, label %fail [
+    i64 1, label %fail
+    i64 4294967297, label %low
+  ]
+low:
+  switch i64 1, label %ok [
+    i64 4294967297, label %fail
+  ]
+fail:
+  br label %out
+ok:
+  br label %out
+out:
+  %rc = phi i64 [ 1, %fail ], [ 42, %ok ]
+  %r = call i64 asm sideeffect "syscall", "={ax},{ax},{di},{si},{dx},~{cx},~{r11},~{memory}"(i64 60, i64 %rc, i64 0, i64 0)
+  ret i32 0
+}
+"""),
     "indirect_call": (
         "间接调用 `call %reg`（`docs/348` 第九维 `fp`）。两只链接器各写一遍这条指令形状："
         "参考侧在 `_call` 里发 `FF D1`，镜像侧在 `do_call` 里发同样两个字节 —— 漂一个字节"
@@ -2623,6 +2653,17 @@ define void @_start() {
 
 
 @test
+def test_switch_cases_keep_their_width():
+    """#951：不需要运行 ELF 就能核对 i64 的两种 -1 写法和 case 的高 32 位。"""
+    text = _MIRROR_SHAPE_IR["wide_switch"][1]
+    blob, _ = lomelf.compile_ll(text)
+    signed = text.replace("18446744073709551615", "-1")
+    assert lomelf.compile_ll(signed)[0] == blob
+    other = text.replace("4294967297, label %low", "8589934593, label %low")
+    assert lomelf.compile_ll(other)[0] != blob
+
+
+@test
 def test_mirror_links_the_shapes_that_used_to_take_it_down():
     """镜像对这两个形状的产物与参考**逐字节相同**。
 
@@ -2649,6 +2690,11 @@ def test_mirror_links_the_shapes_that_used_to_take_it_down():
                                   f"loment/build/_shape_{name}.elf")
             assert rc == 0, f"[{name}] 镜像退出 {rc}: {err[-200:]} —— {why}"
             got = elfrepo.read_bytes()
+            if name == "wide_switch":
+                # 两个 -1 要命中，低 32 位相同的 1 和 4294967297 不能误命中。
+                with tempfile.TemporaryDirectory() as tds:
+                    rc, out = _run_bin(elfrepo, name, Path(tds))
+                    assert (rc, out) == (42, b""), (rc, out)
         finally:
             llrepo.unlink(missing_ok=True)
             elfrepo.unlink(missing_ok=True)

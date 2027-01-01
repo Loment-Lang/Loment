@@ -1170,7 +1170,13 @@ class Emitter:
         ty, val, default, body = m.group(1), m.group(2), m.group(3), m.group(4)
         self.get(ty, val, RAX)
         for _ity, num, lbl in CASE_RE.findall(body):
-            self.asm.emit(alu_ri(CMP, RAX, int(num)))
+            # cmp r64, imm32 会符号扩展立即数。其余值和选择数一样按原类型零扩展。
+            imm = int(num)
+            if 0 <= imm < 1 << 31:
+                self.asm.emit(alu_ri(CMP, RAX, imm))
+            else:
+                self.get(ty, num, RCX)
+                self.asm.emit(alu_rr(0x39, RAX, RCX))
             nxt = f"__sw{self.asm.here():x}"
             self.asm.jcc("ne", nxt)
             self._jump_to(lbl)

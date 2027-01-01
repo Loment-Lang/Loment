@@ -275,6 +275,29 @@ def test_loment_fmt_edge_cases():
 
 
 @test
+def test_lomfmt_cli_checks_and_rewrites_crlf():
+    """#2065：检查只报差异，写回才把 CRLF 变成 LF；再跑检查应通过。"""
+    lf = "module x\n\n// 示例\nfn f() -> u32 {\n    return 1;\n}\n".encode()
+    with tempfile.TemporaryDirectory() as tds:
+        probe = Path(tds) / "crlf.lomt"
+        crlf = lf.replace(b"\n", b"\r\n")
+        probe.write_bytes(crlf)
+
+        def run(mode: str):
+            return subprocess.run([sys.executable, str(ROOT / "tools" / "lomfmt.py"),
+                                   mode, str(probe)], capture_output=True, timeout=30)
+
+        check = run("--check")
+        assert check.returncode == 1 and b"[DIFF]" in check.stdout, check
+        assert probe.read_bytes() == crlf
+        written = run("--write")
+        assert written.returncode == 0, written
+        assert probe.read_bytes() == lf
+        clean = run("--check")
+        assert clean.returncode == 0 and b"[OK]" in clean.stdout, clean
+
+
+@test
 def test_fmt_keeps_interpolated_strings_glued():
     """`f"…"` / `rf"…"` 格式化之后仍是**一条读法**（`docs/341`）。
 

@@ -122,10 +122,13 @@ def verify(artifact: dict, side: dict) -> list[str]:
     4. 站点数等于产物台账的 `sites`（旁挂漏站点会被第 3 条抓到，这一条是二重保险）。
     """
     bad: list[str] = []
+    if not isinstance(side, dict):
+        return ["LSPE 旁挂必须是 JSON 对象"]
     if side.get("format") != SIDECAR_FORMAT:
         return [f"不是 LSPE 旁挂：format={side.get('format')!r}"]
-    if int(side.get("version", 0)) != SIDECAR_VERSION:
-        bad.append(f"旁挂版本不认识：{side.get('version')!r}")
+    version = side.get("version")
+    if type(version) is not int or version != SIDECAR_VERSION:
+        bad.append(f"旁挂版本不认识：{version!r}")
     unit = artifact.get("unit") or artifact.get("module") or artifact.get("name")
     if unit and side.get("unit") != unit:
         bad.append(f"旁挂属于 {side.get('unit')!r}，产物是 {unit!r}")
@@ -133,9 +136,13 @@ def verify(artifact: dict, side: dict) -> list[str]:
     root = lp.get("proof_root")
     if not root:
         bad.append("产物没有 lspe.proof_root —— 它不是带旁挂构建出来的")
-    sites = side.get("sites") or {}
+    sites = side.get("sites", {})
+    if not isinstance(sites, dict):
+        return bad + ["旁挂 sites 必须是对象"]
     for sid in sorted(sites):
         ent = sites[sid]
+        if not isinstance(ent, dict):
+            return bad + [f"旁挂 sites[{sid!r}] 必须是对象"]
         tree = {k: ent[k] for k in ("claim", "kind", "obligation", "proved",
                                     "reason", "evidence") if k in ent}
         h = proof_hash(tree)

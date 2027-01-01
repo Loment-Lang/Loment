@@ -440,8 +440,9 @@ def main(argv: list[str] | None = None) -> int:
     for f in files:
         p = Path(f)
         try:
-            src = p.read_text(encoding="utf-8")
-            want = format_source(src)
+            # 比较时保留原始行尾；格式化仍沿用 read_text 的换行归一化（#2065）。
+            src = p.read_bytes().decode("utf-8")
+            want = format_source(src.replace("\r\n", "\n").replace("\r", "\n"))
         except Exception as e:  # noqa: BLE001
             print(f"[ERR] {f}: {e}", file=sys.stderr)
             return 2
